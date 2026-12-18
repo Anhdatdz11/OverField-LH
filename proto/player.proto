@@ -1,0 +1,5524 @@
+// Clean-room client-derived protocol definition: player.proto
+// Source: CN 1.1.12.0 GameAssembly.dll (PlayerReflection..cctor (0x136D1B0)) + global-metadata.dat
+// GameAssembly.dll SHA-256: 3dd689f53d310f04fc31c1f2e95efd0fec880e05bdea67ff171009d5f5c93a8f
+// global-metadata.dat SHA-256: 90b146f4e425ee265953301b08cdceaf207eb57fa4af4a2ce6929aca42607fc4
+// dump.cs SHA-256: ab002670df4fd9191a0940caed325cf4eba0483f2eb50f8e6b98b305f1cec98e
+
+syntax = "proto3";
+package pb;
+
+option go_package = ".;pb";
+
+import "common.proto";
+import "enum.proto";
+
+enum HideType {
+  HideType_NONE = 0;
+  HideType_Account_Type = 1;
+  HideType_SIGN_Type = 2;
+  HideType_Abyss_Rank_Type = 4;
+}
+
+enum MailOperateType {
+  MailOperateType_NONE = 0;
+  MailOperateType_READ = 1;
+  MailOperateType_DELETE_ALL_READED = 3;
+  MailOperateType_CLAIM_ALL = 4;
+  MailOperateType_CLAIM = 5;
+  MailOperateType_COLLECT = 6;
+}
+
+enum TreasureBoxType {
+  TREASURE_BOX_TYPE_STATIC = 0;
+  TREASURE_BOX_TYPE_DYNAMIC = 1;
+}
+
+enum InterActionPushType {
+  Default = 0;
+  Immediately = 1;
+  AddKeepingStatus = 2;
+  RemovingStatus = 3;
+}
+
+enum ClientLogLevel {
+  CLIENT_LOG_LEVEL_DEBUG = 0;
+  CLIENT_LOG_LEVEL_INFO = 1;
+  CLIENT_LOG_LEVEL_WARN = 2;
+  CLIENT_LOG_LEVEL_ERROR = 4;
+  CLIENT_LOG_LEVEL_FATAL = 5;
+}
+
+enum GenericMsgId {
+  GENERIC_MSG_ID_NONE = 0;
+  GENERIC_MSG_ID_MP_PLAY_ROOM_DURATION_NOTICE = 1;
+  GENERIC_MSG_ID_DUNGEON_MULTI = 2;
+  GENERIC_MSG_ID_MP_BEACON_PLAYER_READY = 3;
+  GENERIC_MSG_ID_WEATHER_FORECAST = 4;
+  GENERIC_MSG_ID_PAYMENT_ADD_DYE_SCHEME = 5;
+  GENERIC_MSG_ID_EMOTION_MOON_SCENE = 6;
+  GENERIC_MSG_ID_RESET_DYE_PARAMETER = 7;
+  GENERIC_MSG_ID_GET_PLAYER_PREFER_CHANNEL_TYPE = 8;
+  GENERIC_MSG_ID_SET_PLAYER_PREFER_CHANNEL_TYPE = 9;
+}
+
+enum MPPlayRoomEventType {
+  MPPlayRoomEvent_None = 0;
+  MPPlayRoomEvent_GameReady = 1;
+  MPPlayRoomEvent_GameStart = 2;
+  MPPlayRoomEvent_GameFinish = 3;
+  MPPlayRoomEvent_DestroyObject = 4;
+  MPPlayRoomEvent_EnterPlatform = 5;
+  MPPlayRoomEvent_LeavePlatform = 6;
+  MPPlayRoomEvent_EnterMagicArea = 7;
+  MPPlayRoomEvent_LeaveMagicArea = 8;
+  MPPlayRoomEvent_ShowPlatform = 9;
+  MPPlayRoomEvent_HidePlatform = 10;
+  MPPlayRoomEvent_StartHidePlatform = 11;
+  MPPlayRoomEvent_SinkObject = 12;
+  MPPlayRoomEvent_SendProjectile = 13;
+}
+
+enum MoonSpotOperateType {
+  OperateType_Invalid = 0;
+  OperateType_Place = 1;
+  OperateType_Remove = 2;
+  OperateType_Move = 3;
+}
+
+enum ActivitySandbagRewardType {
+  RewardType_Box = 0;
+  RewardType_Server = 1;
+}
+
+message VerifyLoginTokenReq {
+  option (pb.msg_id) = 1001;
+  option (pb.is_need_verify) = false;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+  uint32 account_type = 1;
+  string sdkUid = 2;
+  string login_token = 3;
+  string channelCode = 4;
+  AccountOSType os = 5;
+  string sdkUid2 = 6;
+  string login_token2 = 7;
+  uint32 account_type2 = 8;
+  AccountOSType os2 = 9;
+  string device_uuid = 10;
+  LanguageType language = 11;
+}
+
+message VerifyLoginTokenRsp {
+  option (pb.msg_id) = 1002;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+  StatusCode status = 1;
+  uint32 user_id = 2;
+  uint32 account_type = 3;
+  string sdkUid = 4;
+  bool is_server_open = 5;
+  string text = 6;
+  uint32 time_left = 7;
+  AccountOSType os = 8;
+  int64 ban_end_time = 9;
+  string device_uuid = 10;
+  string ban_reason = 11;
+}
+
+message PlayerLoginReq {
+  option (pb.msg_id) = 1003;
+  option (pb.is_need_verify) = false;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+  option (pb.msg_route) = MsgRoute_GAME;
+  string lang = 1;
+  string client_version = 2;
+  string resource_version = 3;
+  string device_uuid = 4;
+  string device_model = 5;
+  string version_number = 6;
+  string analysis_distinct_id = 7;
+  uint32 force_scene_id = 8;
+  bool is_reconnect = 9;
+  string network = 10;
+  string ip = 11;
+  string ipv6 = 12;
+  string os_name = 13;
+  string os_ver = 14;
+  uint32 client_seq_id = 15;
+  uint32 server_seq_id = 16;
+  bytes fg_info = 17;
+  LanguageType language = 18;
+}
+
+message PlayerLoginRsp {
+  option (pb.msg_id) = 1004;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+  StatusCode status = 1;
+  int64 server_time_ms = 2;
+  string region_name = 3;
+  uint32 register_time = 4;
+  int32 player_age_range = 5;
+  uint32 tags = 6;
+  string analysis_account_id = 7;
+  bool is_reconnect = 8;
+  uint32 server_time_zone = 10;
+  string player_name = 11;
+  bool reconnect_success = 12;
+  uint32 client_seq_id = 13;
+  uint32 server_seq_id = 14;
+  string client_log_server_token = 15;
+  uint32 scene_id = 16;
+  uint32 channel_id = 17;
+}
+
+message PlayerMainDataReq {
+  option (pb.msg_id) = 1005;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+}
+
+message PlayerMainDataRsp {
+  option (pb.msg_id) = 1006;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+  StatusCode status = 1;
+  uint32 player_id = 2;
+  string player_name = 3;
+  int64 player_time_offset = 4;
+  bool is_today_first_login = 5;
+  repeated uint32 unlockFunctions = 6;
+  uint32 level = 7;
+  uint32 exp = 8;
+  uint32 head = 9;
+  string sign = 10;
+  uint32 phone_background = 11;
+  uint32 world_level = 12;
+  uint32 create_time = 13;
+  repeated Character characters = 14;
+  Team team = 15;
+  uint32 scene_id = 16;
+  uint32 channel_id = 17;
+  ESexType sex = 18;
+  QuestDetail quest_detail = 19;
+  repeated PlayerBuff player_buffs = 20;
+  repeated uint32 reward_levels = 21;
+  repeated ForbiddenInfo forbidden_infos = 22;
+  UnSaveOutfitDyeScheme unSaveOutfitDyeScheme = 23;
+  PlayerDropRateInfo playerDropRateInfo = 24;
+  PlayerQuestionnaireInfo questionnaire_info = 25;
+  uint32 player_label = 26;
+  uint32 channel_label = 27;
+  int64 monthCardOverDueTime = 28;
+  uint32 gardenLikesNum = 29;
+  repeated BaseItem furnitureItemInfo = 30;
+  uint32 monthCardRewardDays = 31;
+  uint32 totalGuaranteeDyeNum = 32;
+  string birthday = 33;
+  bool isHideBirthday = 34;
+  uint32 hideValue = 35;
+  int32 accountType = 36;
+  PlayerDailyTask daily_task = 37;
+  PlayerAppearance appearance = 38;
+  bool sp_open_status = 39;
+  bool sp_check_status = 40;
+  repeated uint32 placed_characters = 41;
+  uint32 phone_case = 42;
+  int64 recall_end_time = 43;
+  uint32 pet_instance_id = 44;
+  string inheritCode = 80;
+  bool hasInheritGift = 81;
+}
+
+message PlayerPingReq {
+  option (pb.msg_id) = 1007;
+  option (pb.is_need_verify) = false;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+  int64 client_time_ms = 1;
+}
+
+message PlayerPingRsp {
+  option (pb.msg_id) = 1008;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+  StatusCode status = 1;
+  int64 client_time_ms = 2;
+  int64 server_time_ms = 3;
+}
+
+message PlayerOfflineReq {
+  option (pb.msg_id) = 1009;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+}
+
+message PlayerOfflineRsp {
+  option (pb.msg_id) = 1010;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+  StatusCode status = 1;
+  PlayerOfflineReason reason = 2;
+  int64 server_next_open_time = 3;
+}
+
+message GmCodeReq {
+  option (pb.msg_id) = 1013;
+  string param = 1;
+}
+
+message GmCodeRsp {
+  option (pb.msg_id) = 1014;
+  StatusCode status = 1;
+  string result = 2;
+  repeated uint32 online_players = 3;
+  repeated GmRewardInfo reward_infos = 4;
+}
+
+message GmRewardInfo {
+  uint32 item_id = 1;
+  int64 num = 2;
+  uint32 level = 3;
+}
+
+message SceneDataNotice {
+  option (pb.msg_id) = 1016;
+  StatusCode status = 1;
+  SceneData data = 2;
+}
+
+message NeedLoginNotice {
+  option (pb.msg_id) = 1022;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+  StatusCode status = 1;
+}
+
+message CharacterSkillLevelUpReq {
+  option (pb.msg_id) = 1035;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 char_id = 1;
+  uint32 skill_id = 2;
+}
+
+message CharacterSkillLevelUpRsp {
+  option (pb.msg_id) = 1036;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 char_id = 2;
+  repeated ItemDetail items = 3;
+  CharacterSkill skill = 4;
+}
+
+message CharacterStarUpReq {
+  option (pb.msg_id) = 1037;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 charId = 1;
+}
+
+message CharacterStarUpRsp {
+  option (pb.msg_id) = 1038;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 charId = 2;
+  uint32 star = 3;
+  repeated ItemDetail items = 4;
+}
+
+message CharacterLevelUpReq {
+  option (pb.msg_id) = 1039;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 charId = 1;
+  repeated int64 nums = 2;
+}
+
+message CharacterLevelUpRsp {
+  option (pb.msg_id) = 1040;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 charId = 2;
+  uint32 level = 3;
+  uint32 exp = 4;
+}
+
+message CharacterLevelBreakReq {
+  option (pb.msg_id) = 1041;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 charId = 1;
+}
+
+message CharacterLevelBreakRsp {
+  option (pb.msg_id) = 1042;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 charId = 2;
+  uint32 level = 3;
+  uint32 exp = 4;
+  uint32 maxLevel = 5;
+}
+
+message TeamCharExpUpdateNotice {
+  option (pb.msg_id) = 1044;
+  StatusCode status = 1;
+  repeated CharacterLevelInfo charLevels = 2;
+}
+
+message PlayerEnergyInfoReq {
+  option (pb.msg_id) = 1051;
+}
+
+message PlayerEnergyInfoRsp {
+  option (pb.msg_id) = 1052;
+  StatusCode status = 1;
+  uint32 energyBuyNum = 2;
+  ItemDetail energyItem = 3;
+}
+
+message PlayerEnergyBuyReq {
+  option (pb.msg_id) = 1053;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message PlayerEnergyBuyRsp {
+  option (pb.msg_id) = 1054;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 energyBuyNum = 2;
+  repeated ItemDetail items = 3;
+}
+
+message MailBriefData {
+  uint32 mail_id = 1;
+  uint32 model_id = 2;
+  MailState mail_state = 3;
+  string sender = 4;
+  int64 send_time = 5;
+  MailContentType content_type = 6;
+  string title = 7;
+  string content = 8;
+  uint32 overdueDay = 9;
+  repeated ItemDetail reward = 10;
+  repeated BaseItem items = 11;
+  bool is_questionnaire = 12;
+  bool collect_status = 13;
+  bool is_gem_duel = 14;
+}
+
+message GetMailsReq {
+  option (pb.msg_id) = 1121;
+}
+
+message GetMailsRsp {
+  option (pb.msg_id) = 1122;
+  StatusCode status = 1;
+  repeated MailBriefData mails = 2;
+}
+
+message OperateMailsReq {
+  option (pb.msg_id) = 1125;
+  option (pb.msg_type) = MsgType_KEY_A;
+  MailOperateType operate_type = 1;
+  uint32 mail_id = 2;
+}
+
+message OperateMailsRsp {
+  option (pb.msg_id) = 1126;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated MailBriefData mails = 2;
+  repeated ItemDetail claim_result = 3;
+  repeated uint32 deleted_mail_ids = 4;
+  MailOperateType operate_type = 5;
+  bool collect_status = 6;
+}
+
+message ReceiveMailNotice {
+  option (pb.msg_id) = 1128;
+  StatusCode status = 1;
+  MailBriefData mail = 2;
+  uint32 deleted_mail_id = 3;
+}
+
+message ChangeSceneChannelReq {
+  option (pb.msg_id) = 1201;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 scene_id = 1;
+  uint32 channel_label = 2;
+  Vector3 pos = 3;
+  Vector3 rot = 4;
+  bool not_in_scene = 5;
+  string password = 6;
+  uint32 target_player_label = 7;
+  bytes fg_info = 8;
+}
+
+message ChangeSceneChannelRsp {
+  option (pb.msg_id) = 1202;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 scene_id = 2;
+  uint32 channel_id = 3;
+  uint32 channel_label = 4;
+  int64 password_allow_time = 5;
+  uint32 target_player_id = 6;
+}
+
+message PlayerSceneRecordReq {
+  option (pb.msg_id) = 1203;
+  option (pb.msg_type) = MsgType_SYNC;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  PlayerRecorderData data = 1;
+}
+
+message PlayerSceneRecordRsp {
+  option (pb.msg_id) = 1204;
+  option (pb.msg_type) = MsgType_SYNC;
+  StatusCode status = 1;
+}
+
+message PlayerSceneSyncDataNotice {
+  option (pb.msg_id) = 1206;
+  StatusCode status = 1;
+  repeated SceneSyncData data = 2;
+}
+
+message SceneSyncData {
+  uint32 player_id = 1;
+  repeated PlayerRecorderData data = 2;
+}
+
+message ServerSceneSyncDataNotice {
+  option (pb.msg_id) = 1208;
+  StatusCode status = 1;
+  repeated ServerSceneSyncData data = 2;
+}
+
+message ServerSceneSyncData {
+  uint32 player_id = 1;
+  repeated SceneServerData serverData = 2;
+}
+
+message PlayerRecorderData {
+  repeated CharacterRecorderData charRecorderDataLst = 1;
+  int64 ping = 2;
+  repeated SyncFrameData frameData = 3;
+  repeated NetworkEventData networkEvent = 4;
+  repeated CharacterRecorderData petRecordDataLst = 5;
+}
+
+message CharacterRecorderData {
+  uint32 charId = 1;
+  repeated SyncRecorderProperty dataLst = 2;
+  Vector3 pos = 3;
+  Vector3 rot = 4;
+}
+
+message SyncFrameData {
+  uint32 id = 1;
+  Vector3 position = 2;
+  Vector3 velocity = 3;
+  Vector3 eulerAngles = 4;
+  Vector3 angularVelocity = 5;
+  uint32 state = 6;
+  uint32 itemId = 7;
+}
+
+message SyncRecorderProperty {
+  int32 syncType = 1;
+  int32 framestamp = 2;
+  bool isStatic = 3;
+  bool forceMove = 4;
+  Vector3 pos = 5;
+  Vector3 rot = 6;
+  bool animeIsGrounded = 7;
+  bool animeIsLooping = 8;
+  bool animeIsGliding = 9;
+  bool animeIsPhone = 10;
+  bool animeIsDeath = 11;
+  float animeInputSpeed = 12;
+  float animeVerticalSpeed = 13;
+  int32 commandType = 14;
+  repeated int32 commandInts = 15;
+  repeated float commandFloats = 16;
+  repeated Vector3 commonVector3s = 17;
+  repeated bool commandBools = 18;
+}
+
+message SetArchiveInfoReq {
+  option (pb.msg_id) = 1211;
+  string key = 1;
+  string value = 2;
+}
+
+message SetArchiveInfoRsp {
+  option (pb.msg_id) = 1212;
+  StatusCode status = 1;
+  string key = 2;
+  string value = 3;
+}
+
+message GetArchiveInfoReq {
+  option (pb.msg_id) = 1213;
+  option (pb.msg_type) = MsgType_KEY_A;
+  string key = 1;
+}
+
+message GetArchiveInfoRsp {
+  option (pb.msg_id) = 1214;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  string key = 2;
+  string value = 3;
+}
+
+message ChallengeFriendRankReq {
+  option (pb.msg_id) = 1301;
+}
+
+message ChallengeFriendRankInfo {
+  PlayerBriefInfo playerInfo = 1;
+  PlayerChallengeCache challenge = 2;
+}
+
+message ChallengeFriendRankRsp {
+  option (pb.msg_id) = 1302;
+  StatusCode status = 1;
+  repeated ChallengeFriendRankInfo rankInfo = 2;
+  PlayerChallengeCache selfChallenge = 3;
+}
+
+message ChallengeStateUpdateReq {
+  option (pb.msg_id) = 1321;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 challenge_id = 1;
+  BattleState battle_state = 2;
+  uint32 use_time = 3;
+}
+
+message ChallengeStateUpdateRsp {
+  option (pb.msg_id) = 1322;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  ChallengeData challenge_data = 2;
+  DynamicTreasureBoxBaseData dynamicTreasureBoxBaseInfo = 3;
+}
+
+message RiddleStateUpdateReq {
+  option (pb.msg_id) = 1323;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 riddle_id = 1;
+  BattleState battle_state = 2;
+  bool is_win = 3;
+}
+
+message RiddleStateUpdateRsp {
+  option (pb.msg_id) = 1324;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  RiddleData riddle_data = 2;
+  DynamicTreasureBoxBaseData dynamicTreasureBoxBaseInfo = 3;
+}
+
+message FlagBattleStateUpdateReq {
+  option (pb.msg_id) = 1325;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 battle_id = 1;
+  BattleState battle_state = 2;
+  EMissionType mission_type = 3;
+}
+
+message FlagBattleStateUpdateRsp {
+  option (pb.msg_id) = 1326;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  FlagBattleData battle_data = 2;
+  DynamicTreasureBoxBaseData dynamicTreasureBoxBaseInfo = 3;
+}
+
+message BattleEncounterStateUpdateReq {
+  option (pb.msg_id) = 1327;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 encounter_id = 1;
+  BattleState battleState = 2;
+}
+
+message BattleEncounterStateUpdateRsp {
+  option (pb.msg_id) = 1328;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  BattleEncounterData encounter = 2;
+  DynamicTreasureBoxBaseData dynamicTreasureBoxBaseInfo = 3;
+}
+
+message BattleEncounterInfoReq {
+  option (pb.msg_id) = 1329;
+  repeated uint32 encounter_ids = 1;
+}
+
+message BattleEncounterInfoRsp {
+  option (pb.msg_id) = 1330;
+  StatusCode status = 1;
+  repeated BattleEncounterData encounters = 2;
+}
+
+message DungeonRepeatEnterReq {
+  option (pb.msg_id) = 1331;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 char1 = 1;
+  uint32 char2 = 2;
+  uint32 char3 = 3;
+}
+
+message DungeonRepeatEnterRsp {
+  option (pb.msg_id) = 1332;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  SceneTeam team = 2;
+  DungeonData dungeon_data = 3;
+  repeated ItemDetail updateItem = 4;
+  repeated TreasureBoxData treasureBoxes = 5;
+  uint32 currentGatherGroupId = 6;
+  repeated GatherLimit gatherLimits = 7;
+}
+
+message DungeonViewReq {
+  option (pb.msg_id) = 1333;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 dungeon_id = 1;
+}
+
+message DungeonViewRsp {
+  option (pb.msg_id) = 1334;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  DungeonData dungeon_data = 2;
+  repeated Achieve taskDataLst = 3;
+}
+
+message DungeonEnterReq {
+  option (pb.msg_id) = 1335;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 char1 = 1;
+  uint32 char2 = 2;
+  uint32 char3 = 3;
+  uint32 dungeon_id = 4;
+  uint32 cost_item_id = 5;
+  Vector3 Pos = 6;
+  Vector3 Rot = 7;
+}
+
+message DungeonEnterRsp {
+  option (pb.msg_id) = 1336;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  SceneTeam team = 2;
+  DungeonData dungeon_data = 3;
+  repeated ItemDetail updateItem = 4;
+  repeated TreasureBoxData treasureBoxes = 5;
+  uint32 currentGatherGroupId = 6;
+  repeated GatherLimit gatherLimits = 7;
+}
+
+message DungeonExitReq {
+  option (pb.msg_id) = 1337;
+  option (pb.msg_type) = MsgType_KEY_A;
+  bool isForceExit = 1;
+}
+
+message DungeonExitRsp {
+  option (pb.msg_id) = 1338;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 scene_id = 2;
+}
+
+message DungeonFinishReq {
+  option (pb.msg_id) = 1339;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message DungeonFinishRsp {
+  option (pb.msg_id) = 1340;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 scene_id = 2;
+  DungeonData dungeon_data = 3;
+  repeated ItemDetail updateItems = 4;
+  repeated ItemDetail rewards = 5;
+}
+
+message CollectCoinReq {
+  option (pb.msg_id) = 1341;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 coinIndex = 1;
+}
+
+message CollectCoinRsp {
+  option (pb.msg_id) = 1342;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 coinIndex = 2;
+  repeated ItemDetail rewards = 3;
+}
+
+message DungeonTaskFinishRewardReq {
+  option (pb.msg_id) = 1343;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 dungeon_id = 1;
+}
+
+message DungeonTaskFinishRewardRsp {
+  option (pb.msg_id) = 1344;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+}
+
+message DungeonStarRewardReq {
+  option (pb.msg_id) = 1345;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 dungeon_id = 1;
+}
+
+message DungeonStarRewardRsp {
+  option (pb.msg_id) = 1346;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+}
+
+message DungeonOperateReq {
+  option (pb.msg_id) = 1347;
+  enum DungeonOperateType {
+    START = 0;
+    END = 1;
+  }
+  DungeonOperateType operateType = 1;
+  AbyssRankType bonusType = 2;
+}
+
+message DungeonOperateRsp {
+  option (pb.msg_id) = 1348;
+  StatusCode status = 1;
+  uint64 consumeTime = 2;
+  uint32 star = 3;
+}
+
+message PlayerTimeOffsetNotice {
+  option (pb.msg_id) = 1352;
+  StatusCode status = 1;
+  int64 player_time_offset = 2;
+  int64 server_real_time = 3;
+}
+
+message DungeonSweepReq {
+  option (pb.msg_id) = 1353;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 dungeon_id = 1;
+}
+
+message DungeonSweepRsp {
+  option (pb.msg_id) = 1354;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+}
+
+message ItemSweepReq {
+  option (pb.msg_id) = 1355;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 item_id = 1;
+  uint32 count = 2;
+  bool is_sweep = 3;
+}
+
+message ItemSweepRsp {
+  option (pb.msg_id) = 1356;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+}
+
+message GetOneTypeLifePictorialBookCountReq {
+  option (pb.msg_id) = 1365;
+  LifeType life_type = 1;
+}
+
+message GetOneTypeLifePictorialBookCountRsp {
+  option (pb.msg_id) = 1366;
+  StatusCode status = 1;
+  repeated LifeAchieveCount lifeAchieveCountLst = 2;
+}
+
+message LifeProficiencyNotice {
+  option (pb.msg_id) = 1368;
+  StatusCode status = 1;
+  LifeProficiency lifeProficiency = 2;
+}
+
+message GetLifeInfoReq {
+  option (pb.msg_id) = 1369;
+  LifeType life_type = 1;
+}
+
+message GetLifeInfoRsp {
+  option (pb.msg_id) = 1370;
+  StatusCode status = 1;
+  LifeBaseInfo lifeBaseInfo = 2;
+  LifeSkill lifeSkill = 3;
+  LifeAchieve lifeAchieve = 4;
+}
+
+message FishingResultNotice {
+  option (pb.msg_id) = 1374;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+}
+
+message LifeSkillLevelUpNotice {
+  option (pb.msg_id) = 1376;
+  StatusCode status = 1;
+  repeated LifeSkill lifeSkills = 2;
+  repeated ItemDetail items = 3;
+}
+
+message LifeAchieveNotice {
+  option (pb.msg_id) = 1378;
+  StatusCode status = 1;
+  repeated LifeAchieve lifeAchieves = 2;
+}
+
+message CookingFoodReq {
+  option (pb.msg_id) = 1379;
+  uint32 food_id = 1;
+  bool hasCampFire = 2;
+}
+
+message CookingFoodRsp {
+  option (pb.msg_id) = 1380;
+  StatusCode status = 1;
+  LifeCommonResult lifeCommonResult = 2;
+}
+
+message MakePropReq {
+  option (pb.msg_id) = 1381;
+  uint32 make_id = 1;
+}
+
+message MakePropRsp {
+  option (pb.msg_id) = 1382;
+  StatusCode status = 1;
+  LifeCommonResult lifeCommonResult = 2;
+}
+
+message HandicraftReq {
+  option (pb.msg_id) = 1383;
+  uint32 handicraft_id = 1;
+}
+
+message HandicraftRsp {
+  option (pb.msg_id) = 1384;
+  StatusCode status = 1;
+  LifeCommonResult lifeCommonResult = 2;
+}
+
+message SewingReq {
+  option (pb.msg_id) = 1385;
+  uint32 Sewing_id = 1;
+}
+
+message SewingRsp {
+  option (pb.msg_id) = 1386;
+  StatusCode status = 1;
+  LifeCommonResult lifeCommonResult = 2;
+}
+
+message GetLifeAchievementRewardReq {
+  option (pb.msg_id) = 1387;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 achieve_id = 1;
+  LifeType life_type = 2;
+}
+
+message GetLifeAchievementRewardRsp {
+  option (pb.msg_id) = 1388;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+  repeated uint32 rewarded_achieve_ids = 3;
+}
+
+message LifeLeveUpReq {
+  option (pb.msg_id) = 1389;
+  LifeType life_type = 1;
+}
+
+message LifeLeveUpRsp {
+  option (pb.msg_id) = 1390;
+  StatusCode status = 1;
+  LifeBaseInfo lifeBaseInfo = 2;
+}
+
+message GetLifeAchieveReq {
+  option (pb.msg_id) = 1391;
+  LifeType life_type = 1;
+}
+
+message GetLifeAchieveRsp {
+  option (pb.msg_id) = 1392;
+  StatusCode status = 1;
+  LifeAchieve lifeAchieve = 2;
+}
+
+message LifeSkillLevelUpReq {
+  option (pb.msg_id) = 1393;
+  option (pb.msg_type) = MsgType_KEY_A;
+  LifeType life_type = 1;
+  uint32 skill_id = 2;
+  bool is_force_study = 3;
+}
+
+message LifeSkillLevelUpRsp {
+  option (pb.msg_id) = 1394;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  LifeSkill lifeSkills = 2;
+  repeated ItemDetail items = 3;
+  bool is_force_study = 4;
+}
+
+message GetLifeSkillReq {
+  option (pb.msg_id) = 1395;
+  LifeType life_type = 1;
+}
+
+message GetLifeSkillRsp {
+  option (pb.msg_id) = 1396;
+  StatusCode status = 1;
+  LifeType life_type = 2;
+  repeated SingleLifeSkillInfo skillInfo = 3;
+}
+
+message FishingReq {
+  option (pb.msg_id) = 1397;
+  bool is_cancel = 1;
+  uint32 fishing_box_id = 2;
+  uint32 fishing_rod_id = 3;
+  uint32 fishing_pond_id = 4;
+}
+
+message FishingRsp {
+  option (pb.msg_id) = 1398;
+  StatusCode status = 1;
+  bool isCancel = 2;
+  FishingEventResult fishingEventResult = 3;
+}
+
+message PackNotice {
+  option (pb.msg_id) = 1400;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+  uint32 tempPackMaxSize = 3;
+  bool isClearTempPack = 4;
+}
+
+message GetWeaponReq {
+  option (pb.msg_id) = 1401;
+  EWeaponSystemType weaponSystemType = 1;
+  uint32 startIndex = 2;
+  uint32 endIndex = 3;
+}
+
+message GetWeaponRsp {
+  option (pb.msg_id) = 1402;
+  StatusCode status = 1;
+  repeated WeaponInstance weapons = 2;
+  uint32 totalNum = 3;
+  uint32 endIndex = 4;
+}
+
+message GetArmorReq {
+  option (pb.msg_id) = 1403;
+  EWeaponSystemType weaponSystemType = 1;
+  uint32 startIndex = 2;
+  uint32 endIndex = 3;
+}
+
+message GetArmorRsp {
+  option (pb.msg_id) = 1404;
+  StatusCode status = 1;
+  repeated ArmorInstance armors = 2;
+  uint32 totalNum = 3;
+  uint32 endIndex = 4;
+}
+
+message GetPosterReq {
+  option (pb.msg_id) = 1405;
+  uint32 startIndex = 1;
+  uint32 endIndex = 2;
+}
+
+message GetPosterRsp {
+  option (pb.msg_id) = 1406;
+  StatusCode status = 1;
+  repeated PosterInstance posters = 2;
+  uint32 totalNum = 3;
+  uint32 endIndex = 4;
+}
+
+message TempPackItemDropReq {
+  option (pb.msg_id) = 1407;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 index = 1;
+}
+
+message TempPackItemDropRsp {
+  option (pb.msg_id) = 1408;
+  StatusCode status = 1;
+  TempPack tempPack = 2;
+}
+
+message TempPackItemStoreReq {
+  option (pb.msg_id) = 1409;
+}
+
+message TempPackItemStoreRsp {
+  option (pb.msg_id) = 1410;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+}
+
+message TempPackSortReq {
+  option (pb.msg_id) = 1411;
+}
+
+message TempPackSortRsp {
+  option (pb.msg_id) = 1412;
+  StatusCode status = 1;
+  TempPack tempPack = 2;
+}
+
+message TempPackWearEquipReq {
+  option (pb.msg_id) = 1413;
+  uint32 index = 1;
+  uint32 charId = 2;
+}
+
+message TempPackWearEquipRsp {
+  option (pb.msg_id) = 1414;
+  StatusCode status = 1;
+  TempPack tempPack = 2;
+}
+
+message GetAllCharacterEquipReq {
+  option (pb.msg_id) = 1415;
+}
+
+message GetAllCharacterEquipRsp {
+  option (pb.msg_id) = 1416;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+}
+
+message CharacterEquipUpdateReq {
+  option (pb.msg_id) = 1417;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 charId = 1;
+  EquipmentPreset equipmentPreset = 2;
+}
+
+message CharacterEquipUpdateRsp {
+  option (pb.msg_id) = 1418;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated Character character = 2;
+  repeated ItemDetail items = 3;
+}
+
+message CharacterEquipPresetSwitchReq {
+  option (pb.msg_id) = 1419;
+  uint32 charId = 1;
+  uint32 presetIndex = 2;
+}
+
+message CharacterEquipPresetSwitchRsp {
+  option (pb.msg_id) = 1420;
+  StatusCode status = 1;
+  uint32 presetIndex = 2;
+  repeated ItemDetail items = 3;
+}
+
+message PosterStarUpReq {
+  option (pb.msg_id) = 1421;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 posterInstanceId = 1;
+  repeated uint32 costPosterInstanceId = 2;
+}
+
+message PosterStarUpRsp {
+  option (pb.msg_id) = 1422;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 posterInstanceId = 2;
+  repeated uint32 costPosterInstanceId = 3;
+  uint32 star = 4;
+  repeated Character character = 5;
+}
+
+message PosterIllustrationListReq {
+  option (pb.msg_id) = 1423;
+}
+
+message PosterIllustrationListRsp {
+  option (pb.msg_id) = 1424;
+  StatusCode status = 1;
+  repeated PosterIllustration posterIllustrations = 2;
+}
+
+message PosterIllustrationRewardReq {
+  option (pb.msg_id) = 1425;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 posterIllustrationId = 1;
+}
+
+message PosterIllustrationRewardRsp {
+  option (pb.msg_id) = 1426;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  PosterIllustration posterIllustration = 2;
+  repeated ItemDetail items = 3;
+}
+
+message LockEquipReq {
+  option (pb.msg_id) = 1427;
+  option (pb.msg_type) = MsgType_KEY_A;
+  enum LockEquip_EquipType {
+    LockEquip_EquipType_Weapon = 0;
+    LockEquip_EquipType_Armor = 1;
+  }
+  uint32 instanceId = 1;
+  LockEquip_EquipType equipType = 2;
+}
+
+message LockEquipRsp {
+  option (pb.msg_id) = 1428;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message PlayerTagUpdateNotice {
+  option (pb.msg_id) = 1442;
+  StatusCode status = 1;
+  uint32 tags = 2;
+}
+
+message GachaListReq {
+  option (pb.msg_id) = 1443;
+}
+
+message GachaListRsp {
+  option (pb.msg_id) = 1444;
+  StatusCode status = 1;
+  repeated GachaInfo gachas = 2;
+}
+
+message GachaReq {
+  option (pb.msg_id) = 1445;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 gachaId = 1;
+  bool isSingle = 2;
+}
+
+message GachaRsp {
+  option (pb.msg_id) = 1446;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+  GachaInfo info = 3;
+}
+
+message GachaFullPickReq {
+  option (pb.msg_id) = 1447;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 gachaId = 1;
+  uint32 itemId = 2;
+}
+
+message GachaFullPickRsp {
+  option (pb.msg_id) = 1448;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail item = 2;
+}
+
+message GachaRecordReq {
+  option (pb.msg_id) = 1449;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 gachaId = 1;
+  uint32 page = 2;
+}
+
+message GachaRecordRsp {
+  option (pb.msg_id) = 1450;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 gachaId = 2;
+  uint32 page = 3;
+  uint32 totalPage = 4;
+  repeated PlayerGachaRecord records = 5;
+}
+
+message GamePlayRewardReq {
+  option (pb.msg_id) = 1451;
+  uint32 rewardId = 1;
+  uint32 num = 2;
+}
+
+message GamePlayRewardRsp {
+  option (pb.msg_id) = 1452;
+  StatusCode status = 1;
+  DynamicTreasureBoxBaseData dynamicTreasureBoxInfo = 2;
+  repeated ItemDetail items = 3;
+}
+
+message ModuleCloseNotice {
+  option (pb.msg_id) = 1454;
+  StatusCode status = 1;
+  repeated CloseModuleData data = 2;
+}
+
+message GetCharacterAchievementListReq {
+  option (pb.msg_id) = 1479;
+  uint32 characterId = 1;
+}
+
+message GetCharacterAchievementListRsp {
+  option (pb.msg_id) = 1480;
+  StatusCode status = 1;
+  repeated Achieve characterAchievementLst = 2;
+  repeated uint32 hasRewardedIds = 3;
+  bool isUnlockedPayment = 4;
+  uint32 characterId = 5;
+  repeated uint32 rewardedIdLst = 6;
+}
+
+message GetCharacterAchievementAwardReq {
+  option (pb.msg_id) = 1481;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 characterId = 1;
+  uint32 rewardIndex = 2;
+}
+
+message GetCharacterAchievementAwardRsp {
+  option (pb.msg_id) = 1482;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+  repeated uint32 rewardedIndexLst = 3;
+  uint32 characterId = 4;
+}
+
+message GetCharacterAchievementUnlockPaymentReq {
+  option (pb.msg_id) = 1483;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 characterId = 1;
+}
+
+message GetCharacterAchievementUnlockPaymentRsp {
+  option (pb.msg_id) = 1484;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail updateItem = 2;
+  bool isUnlock = 3;
+  uint32 characterId = 4;
+}
+
+message GetCharacterAchievementBadgeAwardReq {
+  option (pb.msg_id) = 1485;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 characterId = 1;
+  uint32 achievementId = 2;
+}
+
+message GetCharacterAchievementBadgeAwardRsp {
+  option (pb.msg_id) = 1486;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail updateItems = 2;
+  repeated Achieve achieves = 3;
+  repeated uint32 rewardedAchievementIdLst = 4;
+}
+
+message ChangeNickNameReq {
+  option (pb.msg_id) = 1511;
+  option (pb.msg_type) = MsgType_KEY_A;
+  string nickName = 1;
+  string birthday = 2;
+}
+
+message ChangeNickNameRsp {
+  option (pb.msg_id) = 1512;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  string nickName = 2;
+  repeated ItemDetail items = 3;
+  int64 renameAllowTime = 4;
+}
+
+message ChangeSignReq {
+  option (pb.msg_id) = 1513;
+  string sign = 1;
+}
+
+message ChangeSignRsp {
+  option (pb.msg_id) = 1514;
+  StatusCode status = 1;
+  string sign = 2;
+}
+
+message ChangeHeadReq {
+  option (pb.msg_id) = 1515;
+  uint32 head = 1;
+}
+
+message ChangeHeadRsp {
+  option (pb.msg_id) = 1516;
+  StatusCode status = 1;
+  uint32 head = 2;
+}
+
+message ChangePhoneBackgroundReq {
+  option (pb.msg_id) = 1517;
+  uint32 phoneBackground = 1;
+}
+
+message ChangePhoneBackgroundRsp {
+  option (pb.msg_id) = 1518;
+  StatusCode status = 1;
+  uint32 phoneBackground = 2;
+}
+
+message PlayerLevelExpNotice {
+  option (pb.msg_id) = 1520;
+  StatusCode status = 1;
+  uint32 level = 2;
+  uint32 exp = 3;
+}
+
+message ChangePlayerSexReq {
+  option (pb.msg_id) = 1521;
+  ESexType sex = 1;
+}
+
+message ChangePlayerSexRsp {
+  option (pb.msg_id) = 1522;
+  StatusCode status = 1;
+  ESexType sex = 2;
+}
+
+message WorldLevelAchieveListReq {
+  option (pb.msg_id) = 1523;
+}
+
+message WorldLevelAchieveListRsp {
+  option (pb.msg_id) = 1524;
+  StatusCode status = 1;
+  repeated Achieve achieves = 2;
+  repeated uint32 unlockWorldLevels = 3;
+}
+
+message UnlockWorldLevelReq {
+  option (pb.msg_id) = 1525;
+  uint32 world_level = 1;
+}
+
+message UnlockWorldLevelRsp {
+  option (pb.msg_id) = 1526;
+  StatusCode status = 1;
+  uint32 world_level = 2;
+}
+
+message ChangeWorldLevelReq {
+  option (pb.msg_id) = 1527;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 world_level = 1;
+}
+
+message ChangeWorldLevelRsp {
+  option (pb.msg_id) = 1528;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 world_level = 2;
+}
+
+message UnlockHeadListReq {
+  option (pb.msg_id) = 1529;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message UnlockHeadListRsp {
+  option (pb.msg_id) = 1530;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated uint32 heads = 2;
+}
+
+message PlayerLevelRewardReq {
+  option (pb.msg_id) = 1531;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 level = 1;
+}
+
+message PlayerLevelRewardRsp {
+  option (pb.msg_id) = 1532;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 level = 2;
+  repeated ItemDetail items = 3;
+}
+
+message ForbiddenInfoNotice {
+  option (pb.msg_id) = 1534;
+  StatusCode status = 1;
+  ForbiddenInfo forbiddenInfo = 2;
+}
+
+message ClientIFIxGMNotice {
+  option (pb.msg_id) = 1536;
+  StatusCode status = 1;
+  string result = 2;
+}
+
+message SpeechRecyclingNotice {
+  option (pb.msg_id) = 1538;
+  StatusCode status = 1;
+  uint32 playerId = 2;
+}
+
+message ChangePhoneCaseReq {
+  option (pb.msg_id) = 1539;
+  uint32 phoneCase = 1;
+}
+
+message ChangePhoneCaseRsp {
+  option (pb.msg_id) = 1540;
+  StatusCode status = 1;
+  uint32 phoneCase = 2;
+}
+
+message FlagUnlockAddNotice {
+  option (pb.msg_id) = 1580;
+  StatusCode status = 1;
+  repeated uint32 flagIds = 2;
+}
+
+message FlagUnLockRemoveNotice {
+  option (pb.msg_id) = 1582;
+  StatusCode status = 1;
+  repeated uint32 flagIds = 2;
+}
+
+message TutorialReq {
+  option (pb.msg_id) = 1589;
+  uint32 tutorial_id = 1;
+  string tutorial_name = 2;
+}
+
+message TutorialRsp {
+  option (pb.msg_id) = 1590;
+  StatusCode status = 1;
+}
+
+message PlayerUnlockFunctionNotice {
+  option (pb.msg_id) = 1600;
+  StatusCode status = 1;
+  repeated uint32 unlockFunctions = 2;
+}
+
+message PlayerAbilityListReq {
+  option (pb.msg_id) = 1611;
+}
+
+message PlayerAbilityListRsp {
+  option (pb.msg_id) = 1612;
+  StatusCode status = 1;
+  repeated PlayerAbility abilityList = 2;
+}
+
+message PlayerAbilityLevelUpReq {
+  option (pb.msg_id) = 1613;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 abilityId = 1;
+}
+
+message PlayerAbilityLevelUpRsp {
+  option (pb.msg_id) = 1614;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  PlayerAbility ability = 2;
+  repeated ItemDetail items = 3;
+}
+
+message PlayerAbilityUnlockNotice {
+  option (pb.msg_id) = 1616;
+  StatusCode status = 1;
+  uint32 abilityId = 2;
+}
+
+message PlayerVitalityReq {
+  option (pb.msg_id) = 1621;
+}
+
+message PlayerVitalityRsp {
+  option (pb.msg_id) = 1622;
+  StatusCode status = 1;
+  uint32 vitalityBuyNum = 2;
+  repeated ItemDetail items = 3;
+}
+
+message PlayerVitalityBuyReq {
+  option (pb.msg_id) = 1623;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message PlayerVitalityBuyRsp {
+  option (pb.msg_id) = 1624;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 vitalityBuyNum = 2;
+  repeated ItemDetail items = 3;
+}
+
+message AbilityBadgeListReq {
+  option (pb.msg_id) = 1631;
+  uint32 sceneId = 1;
+}
+
+message AbilityBadgeListRsp {
+  option (pb.msg_id) = 1632;
+  StatusCode status = 1;
+  repeated AbilityBadgePageInfo abilityBadgePages = 2;
+  repeated Achieve abilityBadgeAchieves = 3;
+  repeated uint32 abilityBadgeRewardAchieveIds = 4;
+}
+
+message AbilityBadgePageBoxActiveReq {
+  option (pb.msg_id) = 1633;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 page = 1;
+  uint32 boxId = 2;
+}
+
+message AbilityBadgePageBoxActiveRsp {
+  option (pb.msg_id) = 1634;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 page = 2;
+  uint32 boxId = 3;
+  repeated ItemDetail items = 4;
+}
+
+message AbilityBadgePageRewardReq {
+  option (pb.msg_id) = 1635;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 page = 1;
+}
+
+message AbilityBadgePageRewardRsp {
+  option (pb.msg_id) = 1636;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 page = 2;
+  repeated ItemDetail items = 3;
+}
+
+message AbilityBadgeAchieveRewardReq {
+  option (pb.msg_id) = 1637;
+  option (pb.msg_type) = MsgType_KEY_A;
+  repeated uint32 achieveIds = 1;
+}
+
+message AbilityBadgeAchieveRewardRsp {
+  option (pb.msg_id) = 1638;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated uint32 achieveIds = 2;
+  repeated ItemDetail items = 3;
+}
+
+message UpdateTeamReq {
+  option (pb.msg_id) = 1641;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 char1 = 1;
+  uint32 char2 = 2;
+  uint32 char3 = 3;
+}
+
+message UpdateTeamRsp {
+  option (pb.msg_id) = 1642;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message OutfitDyeUnlockIndexReq {
+  option (pb.msg_id) = 1645;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 outfitId = 1;
+  uint32 index = 2;
+}
+
+message OutfitDyeUnlockIndexRsp {
+  option (pb.msg_id) = 1646;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message OutfitDyeReq {
+  option (pb.msg_id) = 1647;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 outfitId = 1;
+  float uvy = 2;
+  uint32 pos = 3;
+  uint32 schemeIndex = 4;
+  uint32 addRateColorIndex = 5;
+  PosColor specifyColor = 6;
+}
+
+message OutfitDyeRsp {
+  option (pb.msg_id) = 1648;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 outfitId = 2;
+  PosColor posColor = 3;
+  uint32 totalGuaranteeDyeNum = 4;
+}
+
+message OutfitPresetUpdateNotice {
+  option (pb.msg_id) = 1650;
+  StatusCode status = 1;
+  repeated Character chars = 2;
+}
+
+message OutfitColorantSelectReq {
+  option (pb.msg_id) = 1651;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 outfitId = 1;
+  uint32 colorantItemId = 2;
+}
+
+message OutfitColorantSelectRsp {
+  option (pb.msg_id) = 1652;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  optional OutfitDyeParam param = 2;
+}
+
+message OutfitRandomColorReq {
+  option (pb.msg_id) = 1653;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 outfitId = 1;
+  float uvy = 2;
+}
+
+message OutfitRandomColorRsp {
+  option (pb.msg_id) = 1654;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 outfitId = 2;
+  PosColor posColor = 3;
+}
+
+message OutFitDyeSaveReq {
+  option (pb.msg_id) = 1655;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 outfitId = 1;
+  uint32 schemeIndex = 2;
+  uint32 pos = 3;
+  bool isSaveDyeResult = 4;
+}
+
+message OutFitDyeSaveRsp {
+  option (pb.msg_id) = 1656;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 schemeIndex = 2;
+  PosColor posColor = 3;
+  repeated ItemDetail items = 4;
+  bool isSaveDyeResult = 5;
+}
+
+message OutfitPresetUpdateReq {
+  option (pb.msg_id) = 1657;
+  uint32 charId = 1;
+  OutfitPreset preset = 2;
+}
+
+message OutfitPresetUpdateRsp {
+  option (pb.msg_id) = 1658;
+  StatusCode status = 1;
+  uint32 charId = 2;
+  OutfitPreset preset = 3;
+}
+
+message OutfitPresetSwitchReq {
+  option (pb.msg_id) = 1659;
+  uint32 charId = 1;
+  uint32 usePresetIndex = 2;
+}
+
+message OutfitPresetSwitchRsp {
+  option (pb.msg_id) = 1660;
+  StatusCode status = 1;
+  uint32 charId = 2;
+  uint32 usePresetIndex = 3;
+}
+
+message OutfitHideSwitchReq {
+  option (pb.msg_id) = 1661;
+  uint32 charId = 1;
+  OutfitHideInfo hideInfo = 2;
+}
+
+message OutfitHideSwitchRsp {
+  option (pb.msg_id) = 1662;
+  StatusCode status = 1;
+  uint32 charId = 2;
+  OutfitHideInfo hideInfo = 3;
+}
+
+message UpdateCharacterAppearanceReq {
+  option (pb.msg_id) = 1671;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 charId = 1;
+  CharacterAppearance appearance = 2;
+}
+
+message UpdateCharacterAppearanceRsp {
+  option (pb.msg_id) = 1672;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 charId = 2;
+  CharacterAppearance appearance = 3;
+}
+
+message CharacterAppearanceUpdateNotice {
+  option (pb.msg_id) = 1674;
+  StatusCode status = 1;
+  CharacterAppearance appearance = 2;
+}
+
+message ShopInfoReq {
+  option (pb.msg_id) = 1675;
+  uint32 shopId = 1;
+}
+
+message ShopInfoRsp {
+  option (pb.msg_id) = 1676;
+  StatusCode status = 1;
+  uint32 shopId = 2;
+  repeated ShopGrid grids = 3;
+}
+
+message ShopBuyReq {
+  option (pb.msg_id) = 1677;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 shopId = 1;
+  uint32 gridId = 2;
+  uint32 buyTimes = 3;
+  uint32 itemId = 4;
+}
+
+message ShopBuyRsp {
+  option (pb.msg_id) = 1678;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 shopId = 2;
+  ShopGrid grids = 3;
+  repeated ItemDetail items = 5;
+}
+
+message ShopRefreshNotice {
+  option (pb.msg_id) = 1680;
+  StatusCode status = 1;
+  repeated uint32 shopId = 2;
+}
+
+message PlaceFurnitureReq {
+  option (pb.msg_id) = 1681;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 furnitureItemId = 1;
+  Vector3 pos = 2;
+  Vector3 rot = 3;
+  int64 furnitureId = 4;
+  uint32 layerNum = 5;
+}
+
+message PlaceFurnitureRsp {
+  option (pb.msg_id) = 1682;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  FurnitureDetailsInfo furnitureDetailsInfo = 2;
+}
+
+message TakeOutFurnitureReq {
+  option (pb.msg_id) = 1683;
+  option (pb.msg_type) = MsgType_KEY_A;
+  int64 furnitureId = 1;
+  bool isPutInPackage = 2;
+}
+
+message TakeOutFurnitureRsp {
+  option (pb.msg_id) = 1684;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  int64 furnitureId = 2;
+}
+
+message GetGardenInfoReq {
+  option (pb.msg_id) = 1685;
+}
+
+message GetGardenInfoRsp {
+  option (pb.msg_id) = 1686;
+  StatusCode status = 1;
+  GardenBaseInfo gardenInfo = 2;
+}
+
+message SwitchGardenStatusReq {
+  option (pb.msg_id) = 1687;
+  bool isOpen = 1;
+  string password = 2;
+}
+
+message SwitchGardenStatusRsp {
+  option (pb.msg_id) = 1688;
+  StatusCode status = 1;
+  bool isOpen = 2;
+  string password = 3;
+  int64 password_expire_time = 4;
+}
+
+message DoLikesReq {
+  option (pb.msg_id) = 1693;
+}
+
+message DoLikesRsp {
+  option (pb.msg_id) = 1694;
+  StatusCode status = 1;
+  uint32 leftLikeNums = 2;
+  int64 likeNums = 3;
+}
+
+message SceneGardenFurnitureUpdateNotice {
+  option (pb.msg_id) = 1696;
+  StatusCode status = 1;
+  FurnitureDetailsInfo furniture_info = 2;
+}
+
+message SceneGardenFurnitureRemoveNotice {
+  option (pb.msg_id) = 1698;
+  StatusCode status = 1;
+  int64 furniture_id = 2;
+  uint32 item_id = 3;
+  repeated ItemDetail updateItems = 4;
+}
+
+message WeaponInscriptionInlaidReq {
+  option (pb.msg_id) = 1701;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 weaponInstanceId = 1;
+  uint32 inscriptionId = 2;
+}
+
+message WeaponInscriptionInlaidRsp {
+  option (pb.msg_id) = 1702;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated WeaponInstance weaponInstances = 2;
+  repeated Inscription inscriptions = 3;
+  repeated ItemDetail items = 4;
+}
+
+message WeaponInscriptionRemoveReq {
+  option (pb.msg_id) = 1703;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 weaponInstanceId = 1;
+}
+
+message WeaponInscriptionRemoveRsp {
+  option (pb.msg_id) = 1704;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 weaponInstanceId = 2;
+}
+
+message ShopInitNotice {
+  option (pb.msg_id) = 1706;
+  StatusCode status = 1;
+  repeated PlayerShopInfo playerShop = 2;
+}
+
+message QuestDetail {
+  repeated Chapter chapters = 1;
+  DailyQuestBonus dailyQuestBonusDayLeft = 2;
+  DailyQuestBonus dailyQuestBonusWeekLeft = 3;
+  RandomQuestBonus randomQuestBonusLeft = 4;
+  repeated Quest quests = 5;
+}
+
+message QuestNotice {
+  option (pb.msg_id) = 1718;
+  StatusCode status = 1;
+  repeated Quest quests = 2;
+  DailyQuestBonus dailyQuestDayBonusInfo = 3;
+  RandomQuestBonus randomQuestBonusInfo = 4;
+}
+
+message AchieveNotice {
+  option (pb.msg_id) = 1720;
+  StatusCode status = 1;
+  repeated Achieve achieves = 2;
+}
+
+message GmNotice {
+  option (pb.msg_id) = 1722;
+  StatusCode status = 1;
+  repeated string notice = 2;
+  repeated LanguageContext global_notice = 3;
+}
+
+message AcceptQuestReq {
+  option (pb.msg_id) = 1723;
+  uint32 questId = 1;
+  EQuestType questType = 2;
+}
+
+message AcceptQuestRsp {
+  option (pb.msg_id) = 1724;
+  StatusCode status = 1;
+  Quest quest = 2;
+}
+
+message ClaimQuestRewardReq {
+  option (pb.msg_id) = 1725;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 questId = 1;
+  EQuestType questType = 2;
+}
+
+message ClaimQuestRewardRsp {
+  option (pb.msg_id) = 1726;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  Quest quest = 2;
+  repeated ItemDetail items = 3;
+  RandomQuestBonus randomQuestBonus = 4;
+}
+
+message FriendSearchReq {
+  option (pb.msg_id) = 1727;
+  string searchArgs = 1;
+}
+
+message FriendSearchRsp {
+  option (pb.msg_id) = 1728;
+  StatusCode status = 1;
+  PlayerBriefInfo data = 2;
+  FriendStatus friendStatus = 3;
+}
+
+message FriendAddReq {
+  option (pb.msg_id) = 1729;
+  uint32 player_id = 1;
+}
+
+message FriendAddRsp {
+  option (pb.msg_id) = 1730;
+  StatusCode status = 1;
+}
+
+message FriendDelReq {
+  option (pb.msg_id) = 1731;
+  uint32 player_id = 1;
+}
+
+message FriendDelRsp {
+  option (pb.msg_id) = 1732;
+  StatusCode status = 1;
+}
+
+message FriendBlackReq {
+  option (pb.msg_id) = 1733;
+  uint32 player_id = 1;
+  bool isRemove = 2;
+}
+
+message FriendBlackRsp {
+  option (pb.msg_id) = 1734;
+  StatusCode status = 1;
+}
+
+message FriendHandleReq {
+  option (pb.msg_id) = 1735;
+  uint32 player_id = 1;
+  bool isAgree = 2;
+}
+
+message FriendHandleRsp {
+  option (pb.msg_id) = 1736;
+  StatusCode status = 1;
+}
+
+message FriendHandleNotice {
+  option (pb.msg_id) = 1738;
+  StatusCode status = 1;
+  FriendHandleType type = 2;
+  uint32 targetPlayerId = 3;
+}
+
+message FriendReq {
+  option (pb.msg_id) = 1739;
+  FriendListType type = 1;
+}
+
+message FriendRsp {
+  option (pb.msg_id) = 1740;
+  StatusCode status = 1;
+  repeated FriendBriefInfo info = 2;
+}
+
+message FriendBriefInfo {
+  string alias = 1;
+  PlayerBriefInfo info = 2;
+  uint32 friend_tag = 3;
+  uint32 friend_intimacy = 4;
+  uint32 friend_background = 5;
+}
+
+message CollectingReq {
+  option (pb.msg_id) = 1741;
+  uint32 itemId = 1;
+}
+
+message CollectingRsp {
+  option (pb.msg_id) = 1742;
+  StatusCode status = 1;
+  repeated CollectionData collections = 2;
+  repeated ItemDetail items = 3;
+}
+
+message CollectionRewardReq {
+  option (pb.msg_id) = 1743;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 itemId = 1;
+}
+
+message CollectionRewardRsp {
+  option (pb.msg_id) = 1744;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  PBCollectionRewardData collectionRewardData = 2;
+  repeated ItemDetail items = 3;
+}
+
+message TreasureBoxOpenReq {
+  option (pb.msg_id) = 1745;
+  option (pb.msg_type) = MsgType_KEY_A;
+  TreasureBoxType boxType = 1;
+  uint32 treasureBoxIndex = 2;
+  TreasureBoxLocType loc_type = 3;
+}
+
+message TreasureBoxOpenRsp {
+  option (pb.msg_id) = 1746;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+  int64 nextRefreshTime = 3;
+}
+
+message TreasureBoxPickupReq {
+  option (pb.msg_id) = 1747;
+  option (pb.msg_type) = MsgType_KEY_A;
+  TreasureBoxType boxType = 1;
+  uint32 boxIndex = 2;
+  int32 pickIndex = 3;
+  TreasureBoxLocType loc_type = 4;
+}
+
+message TreasureBoxPickupRsp {
+  option (pb.msg_id) = 1748;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+}
+
+message PickupReq {
+  option (pb.msg_id) = 1749;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 dropItemIndex = 1;
+  int32 pickIndex = 2;
+}
+
+message PickupRsp {
+  option (pb.msg_id) = 1750;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+}
+
+message GatherItem {
+  uint32 Index = 1;
+  int32 Reward = 2;
+  bool isLucky = 3;
+}
+
+message GroupGatherLimit {
+  uint32 gatherGroupId = 1;
+  GatherLimit gatherLimit = 2;
+}
+
+message SceneGatherLimit {
+  uint32 sceneId = 1;
+  repeated GatherLimit gatherLimits = 2;
+}
+
+message GatherReq {
+  option (pb.msg_id) = 1751;
+  option (pb.msg_type) = MsgType_KEY_A;
+  GatherItem gatherItem = 1;
+}
+
+message GatherRsp {
+  option (pb.msg_id) = 1752;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 index = 2;
+  repeated ItemDetail items = 3;
+  GroupGatherLimit groupGatherLimit = 4;
+  SceneGatherLimit sceneGatherLimit = 5;
+  uint32 itemLevel = 6;
+}
+
+message GatherSceneLimitRecoveryNotice {
+  option (pb.msg_id) = 1754;
+  StatusCode status = 1;
+  repeated SceneGatherLimit sceneGatherLimits = 2;
+}
+
+message GetAchieveGroupAwardReq {
+  option (pb.msg_id) = 1755;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 groupId = 1;
+}
+
+message GetAchieveGroupAwardRsp {
+  option (pb.msg_id) = 1756;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+}
+
+message GetAchieveGroupListReq {
+  option (pb.msg_id) = 1757;
+}
+
+message GetAchieveGroupListRsp {
+  option (pb.msg_id) = 1758;
+  StatusCode status = 1;
+  repeated uint32 rewardedGroupIdLst = 2;
+}
+
+message GetOneAchieveAwardReq {
+  option (pb.msg_id) = 1759;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 achieveId = 1;
+}
+
+message GetOneAchieveAwardRsp {
+  option (pb.msg_id) = 1760;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+}
+
+message GetAchieveOneGroupReq {
+  option (pb.msg_id) = 1761;
+  uint32 groupId = 1;
+}
+
+message GetAchieveOneGroupRsp {
+  option (pb.msg_id) = 1762;
+  StatusCode status = 1;
+  OneGroupAchieveInfo currentGroupAchieveInfo = 2;
+  bool isReward = 3;
+}
+
+message AchieveFinishNotice {
+  option (pb.msg_id) = 1764;
+  StatusCode status = 1;
+  FinishAchieveInfo finishInfo = 2;
+}
+
+message SetFriendExtInfoReq {
+  option (pb.msg_id) = 1781;
+  uint32 playerId = 1;
+  repeated SetFriendExtInfoData data = 2;
+}
+
+message SetFriendExtInfoData {
+  uint32 type = 1;
+  string value = 3;
+  uint32 intValue = 4;
+}
+
+message SetFriendExtInfoRsp {
+  option (pb.msg_id) = 1782;
+  StatusCode status = 1;
+  uint32 playerId = 2;
+  repeated SetFriendExtInfoData data = 3;
+}
+
+message SceneSitChairReq {
+  option (pb.msg_id) = 1801;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  int64 chairId = 1;
+  int32 seatId = 2;
+  bool isSit = 3;
+}
+
+message SceneSitChairRsp {
+  option (pb.msg_id) = 1802;
+  StatusCode status = 1;
+  uint32 playerId = 2;
+  int64 chairId = 3;
+  int32 seatId = 4;
+  bool isSit = 5;
+}
+
+message NpcTalkReq {
+  option (pb.msg_id) = 1803;
+  enum NpcTalkType {
+    NpcTalkType_Npc = 0;
+    NpcTalkType_Mechanism = 1;
+  }
+  uint32 id = 1;
+  NpcTalkType talkType = 2;
+}
+
+message NpcTalkRsp {
+  option (pb.msg_id) = 1804;
+  StatusCode status = 1;
+}
+
+message ExploreInitReq {
+  option (pb.msg_id) = 1819;
+}
+
+message ExploreInitRsp {
+  option (pb.msg_id) = 1820;
+  StatusCode status = 1;
+  repeated PlayerExploreInfo explore = 2;
+  repeated PlayerExploreInfo activityExplore = 3;
+}
+
+message ExploreReq {
+  option (pb.msg_id) = 1821;
+  uint32 exploreId = 1;
+  bool isActivity = 2;
+}
+
+message ExploreRsp {
+  option (pb.msg_id) = 1822;
+  StatusCode status = 1;
+  bool isActivity = 2;
+  PlayerExploreInfo explore = 3;
+}
+
+message ExploreQuickFinishReq {
+  option (pb.msg_id) = 1823;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 exploreId = 1;
+  bool isActivity = 2;
+}
+
+message ExploreQuickFinishRsp {
+  option (pb.msg_id) = 1824;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  bool isActivity = 2;
+  PlayerExploreInfo explore = 3;
+}
+
+message ExploreRewardReq {
+  option (pb.msg_id) = 1825;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 exploreId = 1;
+  bool isActivity = 2;
+}
+
+message ExploreRewardRsp {
+  option (pb.msg_id) = 1826;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  bool isActivity = 2;
+  uint32 exploreId = 3;
+  PlayerExploreInfo explore = 4;
+  repeated ItemDetail rewardItem = 5;
+  uint32 intervalId = 7;
+}
+
+message ExploreCancelReq {
+  option (pb.msg_id) = 1827;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 exploreId = 1;
+  bool isActivity = 2;
+}
+
+message ExploreCancelRsp {
+  option (pb.msg_id) = 1828;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 exploreId = 2;
+  bool isActivity = 3;
+  PlayerExploreInfo explore = 4;
+}
+
+message ExploreCollectRewardReq {
+  option (pb.msg_id) = 1829;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 exploreId = 1;
+  bool isActivity = 2;
+}
+
+message ExploreCollectRewardRsp {
+  option (pb.msg_id) = 1830;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  bool isActivity = 2;
+  uint32 exploreId = 3;
+  PlayerExploreInfo explore = 4;
+  repeated ItemDetail rewardItem = 5;
+}
+
+message IntervalChangeNotice {
+  option (pb.msg_id) = 1832;
+  StatusCode status = 1;
+  uint32 playerId = 2;
+  uint32 intervalId = 3;
+  int64 finishTime = 4;
+}
+
+message IntervalStartReq {
+  option (pb.msg_id) = 1833;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message IntervalStartRsp {
+  option (pb.msg_id) = 1834;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 exploreId = 2;
+  int64 finishTime = 3;
+}
+
+message IntervalJoinReq {
+  option (pb.msg_id) = 1835;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 friendId = 1;
+  string intervalParam = 2;
+}
+
+message IntervalJoinRsp {
+  option (pb.msg_id) = 1836;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  string friendId = 2;
+  uint32 exploreId = 3;
+  int64 finishTime = 4;
+}
+
+message IntervalQuickReq {
+  option (pb.msg_id) = 1837;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message IntervalQuickRsp {
+  option (pb.msg_id) = 1838;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 exploreId = 2;
+  int64 finishTime = 3;
+}
+
+message IntervalRewardReq {
+  option (pb.msg_id) = 1839;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 friendId = 1;
+  string intervalParam = 2;
+}
+
+message IntervalRewardRsp {
+  option (pb.msg_id) = 1840;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 friendId = 2;
+  uint32 exploreId = 3;
+  repeated ItemDetail rewards = 4;
+}
+
+message FriendIntervalInitReq {
+  option (pb.msg_id) = 1841;
+}
+
+message FriendIntervalInitRsp {
+  option (pb.msg_id) = 1842;
+  StatusCode status = 1;
+  repeated IntervalInfo friendInfos = 2;
+  repeated IntervalInfo joinInfos = 3;
+}
+
+message SelfIntervalInitReq {
+  option (pb.msg_id) = 1843;
+}
+
+message SelfIntervalInitRsp {
+  option (pb.msg_id) = 1844;
+  StatusCode status = 1;
+  uint32 intervalId = 2;
+  int64 endTime = 3;
+  bool isStart = 4;
+  IntervalInfo interval = 5;
+}
+
+message MonsterDeadReq {
+  option (pb.msg_id) = 1851;
+  uint32 monsterId = 1;
+  uint32 monsterIndex = 2;
+}
+
+message MonsterDeadRsp {
+  option (pb.msg_id) = 1852;
+  StatusCode status = 1;
+  uint32 monsterIndex = 2;
+  DropItem dropItem = 3;
+}
+
+message ManualListReq {
+  option (pb.msg_id) = 1861;
+}
+
+message ManualListRsp {
+  option (pb.msg_id) = 1862;
+  StatusCode status = 1;
+  repeated ManualFlag flags = 2;
+}
+
+message ManualFlagUnlockReq {
+  option (pb.msg_id) = 1863;
+  uint32 flagId = 1;
+}
+
+message ManualFlagUnlockRsp {
+  option (pb.msg_id) = 1864;
+  StatusCode status = 1;
+  ManualFlag flag = 2;
+}
+
+message ManualFlagRewardReq {
+  option (pb.msg_id) = 1865;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 flagId = 1;
+}
+
+message ManualFlagRewardRsp {
+  option (pb.msg_id) = 1866;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  ManualFlag flag = 2;
+  repeated ItemDetail items = 3;
+}
+
+message SceneProcessListReq {
+  option (pb.msg_id) = 1871;
+}
+
+message SceneProcessListRsp {
+  option (pb.msg_id) = 1872;
+  StatusCode status = 1;
+  repeated SceneProcess sceneProcessList = 2;
+}
+
+message PlayerBuffNotice {
+  option (pb.msg_id) = 1880;
+  StatusCode status = 1;
+  repeated PlayerBuff player_buffs = 2;
+}
+
+message SupplyBoxInfoReq {
+  option (pb.msg_id) = 1891;
+}
+
+message SupplyBoxInfoRsp {
+  option (pb.msg_id) = 1892;
+  StatusCode status = 1;
+  int64 nextRewardTime = 2;
+}
+
+message SupplyBoxRewardReq {
+  option (pb.msg_id) = 1893;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message SupplyBoxRewardRsp {
+  option (pb.msg_id) = 1894;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  int64 nextRewardTime = 2;
+  repeated ItemDetail items = 3;
+}
+
+message AreaCloseReq {
+  option (pb.msg_id) = 1901;
+  uint32 areaId = 1;
+}
+
+message AreaCloseRsp {
+  option (pb.msg_id) = 1902;
+  StatusCode status = 1;
+  AreaData area = 2;
+}
+
+message AreaUnlockReq {
+  option (pb.msg_id) = 1903;
+  uint32 areaId = 1;
+}
+
+message AreaUnlockRsp {
+  option (pb.msg_id) = 1904;
+  StatusCode status = 1;
+  AreaData area = 2;
+}
+
+message AreaLevelUpReq {
+  option (pb.msg_id) = 1905;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 areaId = 1;
+}
+
+message AreaLevelUpRsp {
+  option (pb.msg_id) = 1906;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  AreaData area = 2;
+  repeated ItemDetail items = 3;
+  repeated Achieve achieves = 4;
+}
+
+message AreaAchieveListReq {
+  option (pb.msg_id) = 1907;
+  uint32 areaId = 1;
+}
+
+message AreaAchieveListRsp {
+  option (pb.msg_id) = 1908;
+  StatusCode status = 1;
+  uint32 areaId = 2;
+  repeated Achieve achieves = 3;
+}
+
+message PopEmojiNotice {
+  option (pb.msg_id) = 1910;
+  StatusCode status = 1;
+  uint32 emojiId = 2;
+  uint32 fromPlayerId = 3;
+}
+
+message PopEmojiReq {
+  option (pb.msg_id) = 1911;
+  uint32 emojiId = 1;
+}
+
+message PopEmojiRsp {
+  option (pb.msg_id) = 1912;
+  StatusCode status = 1;
+}
+
+message PlaceCampFireReq {
+  option (pb.msg_id) = 1913;
+  Vector3 pos = 1;
+  Vector3 rot = 2;
+  uint32 actionId = 3;
+}
+
+message PlaceCampFireRsp {
+  option (pb.msg_id) = 1914;
+  StatusCode status = 1;
+  CampFire campFire = 2;
+}
+
+message PlaceCampFireNotice {
+  option (pb.msg_id) = 1916;
+  StatusCode status = 1;
+  repeated CampFire campFires = 2;
+}
+
+message SceneWeatherChangeNotice {
+  option (pb.msg_id) = 1918;
+  StatusCode status = 1;
+  WeatherType weatherType = 2;
+}
+
+message SceneInterActionPlayStatusReq {
+  option (pb.msg_id) = 1919;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  ScenePlayerActionStatus actionStatus = 1;
+  InterActionPushType pushType = 2;
+}
+
+message SceneInterActionPlayStatusRsp {
+  option (pb.msg_id) = 1920;
+  StatusCode status = 1;
+}
+
+message SceneInterActionPlayStatusNotice {
+  option (pb.msg_id) = 1922;
+  StatusCode status = 1;
+  ScenePlayerActionStatus actionStatus = 2;
+  InterActionPushType pushType = 3;
+  uint32 playerId = 4;
+}
+
+message RemoveCampFireReq {
+  option (pb.msg_id) = 1923;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  uint32 campFireId = 1;
+}
+
+message RemoveCampFireRsp {
+  option (pb.msg_id) = 1924;
+  StatusCode status = 1;
+}
+
+message RemoveCampFireNotice {
+  option (pb.msg_id) = 1926;
+  StatusCode status = 1;
+  repeated uint32 campFireId = 2;
+}
+
+message ChangeChatChannelReq {
+  option (pb.msg_id) = 1930;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 channel_id = 1;
+}
+
+message ChangeChatChannelRsp {
+  option (pb.msg_id) = 1931;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 channel_id = 2;
+}
+
+message SendChatMsgReq {
+  option (pb.msg_id) = 1933;
+  ChatChannelType type = 1;
+  uint32 playerId = 2;
+  string text = 3;
+  uint32 expression = 4;
+}
+
+message SendChatMsgRsp {
+  option (pb.msg_id) = 1934;
+  StatusCode status = 1;
+  string text = 2;
+}
+
+message ChatMsgNotice {
+  option (pb.msg_id) = 1936;
+  StatusCode status = 1;
+  ChatChannelType type = 2;
+  ChatMsgData msg = 3;
+}
+
+message ChatMsgRecordInitNotice {
+  option (pb.msg_id) = 1938;
+  StatusCode status = 1;
+  ChatChannelType type = 2;
+  repeated ChatMsgData msg = 3;
+}
+
+message ChatUnLockExpressionNotice {
+  option (pb.msg_id) = 1940;
+  StatusCode status = 1;
+  repeated uint32 expressionId = 2;
+}
+
+message CollectVoiceRegionReq {
+  option (pb.msg_id) = 1951;
+  uint32 voiceId = 1;
+}
+
+message CollectVoiceRegionRsp {
+  option (pb.msg_id) = 1952;
+  StatusCode status = 1;
+  uint32 voiceId = 2;
+}
+
+message CharacterDeadReq {
+  option (pb.msg_id) = 1953;
+  uint32 character_id = 1;
+}
+
+message CharacterDeadRsp {
+  option (pb.msg_id) = 1954;
+  StatusCode status = 1;
+}
+
+message CharacterGatherWeaponUpdateReq {
+  option (pb.msg_id) = 1955;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 character_id = 1;
+  uint32 weapon_id = 2;
+}
+
+message CharacterGatherWeaponUpdateRsp {
+  option (pb.msg_id) = 1956;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message EquipDisassembleReq {
+  option (pb.msg_id) = 1957;
+  option (pb.msg_type) = MsgType_KEY_A;
+  repeated uint32 weaponIds = 1;
+  repeated uint32 armorIds = 2;
+}
+
+message EquipDisassembleRsp {
+  option (pb.msg_id) = 1958;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+  repeated Character character = 3;
+  repeated uint32 weaponIds = 4;
+  repeated uint32 armorIds = 5;
+}
+
+message ItemUseReq {
+  option (pb.msg_id) = 1959;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 itemId = 1;
+  uint32 num = 2;
+  uint32 chooseItemId = 3;
+}
+
+message ItemUseRsp {
+  option (pb.msg_id) = 1960;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+  uint32 dungeonId = 3;
+}
+
+message WeaponStrengthReq {
+  option (pb.msg_id) = 1961;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 weaponInstanceId = 1;
+}
+
+message WeaponStrengthRsp {
+  option (pb.msg_id) = 1962;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 weaponInstanceId = 2;
+  uint32 strengthLevel = 3;
+}
+
+message ArmorStrengthReq {
+  option (pb.msg_id) = 1963;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 armorInstanceId = 2;
+}
+
+message ArmorStrengthRsp {
+  option (pb.msg_id) = 1964;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 armorInstanceId = 2;
+  uint32 strengthLevel = 3;
+}
+
+message OtherPlayerInfoReq {
+  option (pb.msg_id) = 1965;
+  uint32 playerId = 1;
+}
+
+message OtherPlayerInfoRsp {
+  option (pb.msg_id) = 1966;
+  StatusCode status = 1;
+  PlayerBriefInfo otherInfo = 2;
+  FriendStatus friendStatus = 3;
+  string alias = 4;
+  uint32 friend_tag = 5;
+  uint32 friend_intimacy = 6;
+  uint32 friend_background = 7;
+}
+
+message SendActionReq {
+  option (pb.msg_id) = 1967;
+  uint32 actionId = 1;
+}
+
+message SendActionRsp {
+  option (pb.msg_id) = 1968;
+  StatusCode status = 1;
+}
+
+message SendActionNotice {
+  option (pb.msg_id) = 1970;
+  StatusCode status = 1;
+  uint32 actionId = 2;
+  uint32 fromPlayerId = 3;
+  string fromPlayerName = 4;
+  bool isStudy = 5;
+  int64 endTime = 6;
+  uint32 multipleNeedCount = 8;
+}
+
+message SendActionStudyNotice {
+  option (pb.msg_id) = 1972;
+  StatusCode status = 1;
+  uint32 actionId = 2;
+  uint32 fromPlayerId = 3;
+  string fromPlayerName = 4;
+  int64 endTime = 5;
+}
+
+message SendActionAddNotice {
+  option (pb.msg_id) = 1974;
+  StatusCode status = 1;
+  uint32 actionId = 2;
+  uint32 fromPlayerId = 3;
+}
+
+message SendMultipleActionNotice {
+  option (pb.msg_id) = 1976;
+  StatusCode status = 1;
+  uint32 actionId = 2;
+  uint32 fromPlayerId = 3;
+  int64 endTime = 4;
+}
+
+message MultipleActionAcceptReq {
+  option (pb.msg_id) = 1977;
+  StatusCode status = 1;
+  uint32 actionId = 2;
+  uint32 fromPlayerId = 3;
+}
+
+message MultipleActionAcceptRsp {
+  option (pb.msg_id) = 1978;
+  StatusCode status = 1;
+}
+
+message SendMultipleActionCompleteNotice {
+  option (pb.msg_id) = 1980;
+  StatusCode status = 1;
+  uint32 actionId = 2;
+  uint32 fromPlayerId = 3;
+  repeated uint32 actionPlayerIds = 4;
+}
+
+message ActivityChangeNotice {
+  option (pb.msg_id) = 1982;
+  StatusCode status = 1;
+  bool isOpen = 2;
+  repeated uint32 activityId = 3;
+}
+
+message ActivitySignInDataNotice {
+  option (pb.msg_id) = 1984;
+  StatusCode status = 1;
+  repeated PlayerActivitySignIn info = 2;
+}
+
+message ActivitySignInReq {
+  option (pb.msg_id) = 1985;
+  uint32 activityId = 1;
+  uint32 day = 2;
+}
+
+message ActivitySignInRsp {
+  option (pb.msg_id) = 1986;
+  StatusCode status = 1;
+  uint32 day = 2;
+  uint32 rewardId = 3;
+  repeated ItemDetail rewards = 4;
+}
+
+message PlayerNotInSceneChannelNotice {
+  option (pb.msg_id) = 1988;
+  option (pb.msg_type) = MsgType_PROTO_CONTROL;
+  StatusCode status = 1;
+  uint32 msg_id = 2;
+  uint32 packet_id = 3;
+}
+
+message ActivityQuestDataNotice {
+  option (pb.msg_id) = 1990;
+  StatusCode status = 1;
+  repeated PlayerActivityQuest info = 2;
+}
+
+message ActivityQuestRewardReq {
+  option (pb.msg_id) = 1991;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activityId = 1;
+  uint32 param = 2;
+  bool isProgress = 3;
+}
+
+message ActivityQuestRewardRsp {
+  option (pb.msg_id) = 1992;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 param = 2;
+  uint32 rewardId = 3;
+  bool isProgress = 4;
+  repeated ItemDetail rewards = 5;
+}
+
+message ActivityRegularDataNotice {
+  option (pb.msg_id) = 1994;
+  StatusCode status = 1;
+  repeated PlayerActivityRegular info = 2;
+}
+
+message ActivityRegularRewardReq {
+  option (pb.msg_id) = 1995;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activityId = 1;
+  uint32 param = 2;
+  uint32 poolType = 3;
+}
+
+message ActivityRegularRewardRsp {
+  option (pb.msg_id) = 1996;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 param = 2;
+  uint32 poolType = 3;
+  repeated ItemDetail rewards = 5;
+}
+
+message GetCollectItemIdsReq {
+  option (pb.msg_id) = 1997;
+}
+
+message GetCollectItemIdsRsp {
+  option (pb.msg_id) = 1998;
+  StatusCode status = 1;
+  repeated uint32 itemIds = 2;
+}
+
+message ClapReq {
+  option (pb.msg_id) = 1999;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  bool isCancel = 1;
+  Vector3 position = 2;
+  Vector3 forward = 3;
+  uint32 movementId = 4;
+}
+
+message ClapRsp {
+  option (pb.msg_id) = 2000;
+  StatusCode status = 1;
+  uint32 movementId = 2;
+  bool isCancel = 3;
+}
+
+message ClapResultNotice {
+  option (pb.msg_id) = 2002;
+  StatusCode status = 1;
+  repeated uint32 matchedPlayerIdLst = 2;
+  uint32 movementId = 3;
+}
+
+message ThrowDiceReq {
+  option (pb.msg_id) = 2003;
+  uint32 diceId = 1;
+  Vector3 position = 2;
+  uint32 pips = 3;
+}
+
+message ThrowDiceRsp {
+  option (pb.msg_id) = 2004;
+  StatusCode status = 1;
+}
+
+message ThrowDiceNotice {
+  option (pb.msg_id) = 2006;
+  StatusCode status = 1;
+  Vector3 position = 2;
+  uint32 pips = 3;
+  string playerName = 4;
+  uint32 diceId = 5;
+}
+
+message ThrowDiceResultNotice {
+  option (pb.msg_id) = 2008;
+  StatusCode status = 1;
+  repeated ThrowDiceResultListByZone zoneResultLst = 2;
+}
+
+message AchieveActionUnLockNotice {
+  option (pb.msg_id) = 2010;
+  StatusCode status = 1;
+  repeated uint32 actionIdLst = 2;
+  map<uint32, int64> studyAction = 3;
+}
+
+message PrivateChatOfflineNotice {
+  option (pb.msg_id) = 2012;
+  StatusCode status = 1;
+  repeated PrivateChatOffline offlineMsg = 2;
+}
+
+message PrivateChatMsgRecordReq {
+  option (pb.msg_id) = 2013;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 targetPlayerId = 1;
+}
+
+message PrivateChatMsgRecordRsp {
+  option (pb.msg_id) = 2014;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ChatMsgData msgRecord = 2;
+}
+
+message SystemNotice {
+  option (pb.msg_id) = 2016;
+  StatusCode status = 1;
+  SystemNoticeData notice = 2;
+}
+
+message PlayerTiredDropNotice {
+  option (pb.msg_id) = 2018;
+  StatusCode status = 1;
+  PlayerDropRateInfo dropRateInfo = 2;
+}
+
+message NewQuestionnaireNotice {
+  option (pb.msg_id) = 2020;
+  StatusCode status = 1;
+  repeated QuestionnaireBrief list = 2;
+}
+
+message CreatePayOrderReq {
+  option (pb.msg_id) = 2101;
+  uint32 shopId = 1;
+  uint32 gridId = 2;
+  string productName = 3;
+  string productDescription = 4;
+  string blibliPCSignParam = 5;
+  uint32 toPlayerId = 6;
+  uint32 poolId = 7;
+}
+
+message CreatePayOrderRsp {
+  option (pb.msg_id) = 2102;
+  StatusCode status = 1;
+  string orderId = 2;
+  string resultStr = 3;
+}
+
+message PaySendGoodsNotice {
+  option (pb.msg_id) = 2104;
+  StatusCode status = 1;
+  uint32 shopId = 2;
+  ShopGrid grids = 3;
+  string orderId = 5;
+  repeated ItemDetail items = 6;
+  uint32 toPlayerId = 7;
+}
+
+message PackNotShowNotice {
+  option (pb.msg_id) = 2106;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+}
+
+message AbyssSeasonNotice {
+  option (pb.msg_id) = 2110;
+  StatusCode status = 1;
+  uint32 inProgressSeasonId = 2;
+}
+
+message AbyssInfoReq {
+  option (pb.msg_id) = 2111;
+}
+
+message AbyssInfoRsp {
+  option (pb.msg_id) = 2112;
+  StatusCode status = 1;
+  AbyssInfo abyssInfo = 2;
+  uint32 inProgressSeasonId = 3;
+}
+
+message AbyssQuestRewardReq {
+  option (pb.msg_id) = 2113;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 seasonId = 1;
+  uint32 conditionId = 2;
+}
+
+message AbyssQuestRewardRsp {
+  option (pb.msg_id) = 2114;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+}
+
+message AbyssTeamUpdateReq {
+  option (pb.msg_id) = 2115;
+  option (pb.msg_type) = MsgType_KEY_A;
+  Team abyssTeam = 1;
+  uint32 dungeonId = 2;
+  uint32 teamIndex = 3;
+  AbyssRankType bonus_type = 4;
+}
+
+message AbyssTeamUpdateRsp {
+  option (pb.msg_id) = 2116;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message AbyssTeamSwitchReq {
+  option (pb.msg_id) = 2117;
+  option (pb.msg_type) = MsgType_KEY_A;
+  AbyssRankType bonus_type = 1;
+}
+
+message AbyssTeamSwitchRsp {
+  option (pb.msg_id) = 2118;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  SceneTeam team = 2;
+}
+
+message AbyssFriendRankReq {
+  option (pb.msg_id) = 2119;
+  uint32 seasonId = 1;
+}
+
+message AbyssFriendRankInfo {
+  PlayerBriefInfo playerInfo = 1;
+  AbyssSeasonInfo abyssInfo = 2;
+}
+
+message AbyssFriendRankRsp {
+  option (pb.msg_id) = 2120;
+  StatusCode status = 1;
+  repeated AbyssFriendRankInfo rankList = 2;
+}
+
+message ActivityGiftRewardReq {
+  option (pb.msg_id) = 2121;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activityId = 1;
+  uint32 achieveId = 2;
+}
+
+message ActivityGiftRewardRsp {
+  option (pb.msg_id) = 2122;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+}
+
+message ActivityGiftDataNotice {
+  option (pb.msg_id) = 2124;
+  StatusCode status = 1;
+  repeated PlayerActivityGift info = 2;
+  repeated Achieve questInfoLst = 3;
+}
+
+message MonthCardNotice {
+  option (pb.msg_id) = 2126;
+  StatusCode status = 1;
+  int64 over_due_time = 2;
+  bool isRewardToday = 3;
+}
+
+message CharacterBpBuyNotice {
+  option (pb.msg_id) = 2128;
+  StatusCode status = 1;
+  uint32 characterId = 2;
+}
+
+message ActivityBattlePassBuyNotice {
+  option (pb.msg_id) = 2130;
+  StatusCode status = 1;
+  uint32 activityBattlePassId = 2;
+  uint32 battlePassLv = 3;
+  uint32 totalExp = 4;
+  uint32 currentExp = 5;
+}
+
+message ActivityBattlePassBuyExpReq {
+  option (pb.msg_id) = 2131;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activityBattlePassId = 2;
+}
+
+message ActivityBattlePassBuyExpRsp {
+  option (pb.msg_id) = 2132;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 activityBattlePassId = 2;
+  uint32 battlePassLv = 3;
+  uint32 totalExp = 4;
+  uint32 currentExp = 5;
+}
+
+message GetActivityBattlePassLevelRewardReq {
+  option (pb.msg_id) = 2133;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activityBattlePassId = 2;
+  uint32 level = 3;
+  bool isGetFreeReward = 4;
+}
+
+message GetActivityBattlePassLevelRewardRsp {
+  option (pb.msg_id) = 2134;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+}
+
+message GetActivityBattlePassQuestRewardReq {
+  option (pb.msg_id) = 2135;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activityBattlePassId = 1;
+  uint32 achieveId = 2;
+}
+
+message GetActivityBattlePassQuestRewardRsp {
+  option (pb.msg_id) = 2136;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 addExp = 2;
+  uint32 currentLv = 3;
+  uint32 currentWeekExp = 4;
+  uint32 currentTotalExp = 5;
+  uint32 currentExp = 6;
+}
+
+message ActivityBattlePassInfoNotice {
+  option (pb.msg_id) = 2138;
+  StatusCode status = 1;
+  repeated PlayerActivityBattlePass info = 2;
+  repeated Achieve questInfoLst = 3;
+}
+
+message ActivityGiftBuyNotice {
+  option (pb.msg_id) = 2140;
+  StatusCode status = 1;
+  uint32 activityGiftId = 2;
+}
+
+message UseRedemptionCodeReq {
+  option (pb.msg_id) = 2151;
+  option (pb.msg_type) = MsgType_KEY_A;
+  string code = 1;
+}
+
+message UseRedemptionCodeRsp {
+  option (pb.msg_id) = 2152;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  string code = 2;
+  repeated ItemDetail rewards = 3;
+}
+
+message FireworksStartNotice {
+  option (pb.msg_id) = 2160;
+  StatusCode status = 1;
+  FireworksInfo fireworksInfo = 2;
+}
+
+message ReportReq {
+  option (pb.msg_id) = 2170;
+  ReportStatus report_status = 1;
+  ChatChannelType chat_channel = 2;
+  uint32 reported_player_id = 3;
+  string reported_role_name = 4;
+  int32 reported_role_level = 5;
+  string reason = 6;
+  string chat_content = 7;
+  int64 code = 8;
+}
+
+message ReportRsp {
+  option (pb.msg_id) = 2171;
+  StatusCode status = 1;
+}
+
+message ClientLogAuthReq {
+  option (pb.msg_id) = 2201;
+  option (pb.is_need_verify) = false;
+  uint32 player_id = 1;
+  string log_server_token = 2;
+  string device_id = 3;
+  string os = 4;
+  string os_version = 5;
+  string app_version = 6;
+  string network_type = 7;
+  int64 game_launch_time = 8;
+  string device_model = 9;
+}
+
+message ClientLogAuthRsp {
+  option (pb.msg_id) = 2202;
+  StatusCode status = 1;
+}
+
+message ClientLogMessageReq {
+  option (pb.msg_id) = 2203;
+  option (pb.msg_type) = MsgType_SYNC;
+  repeated ClientLogMessage logs = 1;
+  repeated string remove_template_hash = 2;
+}
+
+message ClientLogMessage {
+  uint32 client_log_seq_id = 1;
+  string log_template = 2;
+  string log_template_hash = 3;
+  ClientLogLevel log_level = 4;
+  int64 client_time_ms = 5;
+  int32 channel = 6;
+  repeated CommonParam params = 7;
+}
+
+message ClientLogMessageRsp {
+  option (pb.msg_id) = 2204;
+  StatusCode status = 1;
+  repeated ClientLogMessage logs = 2;
+  repeated string remove_template_hash = 3;
+}
+
+message GardenLikeRecordReq {
+  option (pb.msg_id) = 2205;
+  option (pb.msg_route) = MsgRoute_SCENE;
+}
+
+message GardenLikeRecordRsp {
+  option (pb.msg_id) = 2206;
+  StatusCode status = 1;
+  repeated GardenLikeRecordInfo record = 2;
+}
+
+message GardenLikeRecordInfo {
+  uint32 playerId = 1;
+  string name = 2;
+  uint32 head = 3;
+  uint32 like_num = 4;
+  string sign = 5;
+  uint32 team_leader_badge = 6;
+}
+
+message OptionalUpPoolItemReq {
+  option (pb.msg_id) = 2207;
+  uint32 gacha_id = 1;
+  uint32 poo_id = 2;
+  uint32 item_id = 3;
+}
+
+message OptionalUpPoolItemRsp {
+  option (pb.msg_id) = 2208;
+  StatusCode status = 1;
+  GachaInfo info = 2;
+}
+
+message ActionStudyReq {
+  option (pb.msg_id) = 2209;
+  uint32 playerId = 1;
+  uint32 actionId = 2;
+}
+
+message ActionStudyRsp {
+  option (pb.msg_id) = 2210;
+  StatusCode status = 1;
+}
+
+message ActionStudyNotice {
+  option (pb.msg_id) = 2212;
+  StatusCode status = 1;
+  uint32 playerId = 2;
+  string name = 3;
+  uint32 actionId = 4;
+}
+
+message CharacterReviveReq {
+  option (pb.msg_id) = 2213;
+  uint32 character_id = 1;
+}
+
+message CharacterReviveRsp {
+  option (pb.msg_id) = 2214;
+  StatusCode status = 1;
+}
+
+message QuestionnaireRemoveNotice {
+  option (pb.msg_id) = 2231;
+  StatusCode status = 1;
+  uint32 id = 2;
+}
+
+message ChangeChatChannelNotice {
+  option (pb.msg_id) = 2232;
+  StatusCode status = 1;
+  uint32 channel_id = 2;
+}
+
+message ActivityInviteNotice {
+  option (pb.msg_id) = 2251;
+  StatusCode status = 1;
+  repeated PlayerActivityInviteData info = 2;
+}
+
+message ActivityInviteRewardClaimReq {
+  option (pb.msg_id) = 2252;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activity_id = 1;
+  uint32 condition_id = 2;
+}
+
+message ActivityInviteRewardClaimRsp {
+  option (pb.msg_id) = 2253;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 activity_id = 2;
+  uint32 condition_id = 3;
+  repeated ItemDetail rewards = 4;
+}
+
+message InviteCodeUseReq {
+  option (pb.msg_id) = 2254;
+  option (pb.msg_type) = MsgType_KEY_A;
+  string code = 1;
+}
+
+message InviteCodeUseRsp {
+  option (pb.msg_id) = 2255;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+}
+
+message ActivityInviteCountUpdateNotice {
+  option (pb.msg_id) = 2256;
+  StatusCode status = 1;
+  uint32 invited_total = 2;
+  map<uint32, uint32> invited_count = 3;
+}
+
+message AccountNameBindingCancelReq {
+  option (pb.msg_id) = 2263;
+}
+
+message AccountNameBindingCancelRsp {
+  option (pb.msg_id) = 2264;
+  StatusCode status = 1;
+  uint32 playerId = 2;
+}
+
+message GenericGameAReq {
+  option (pb.msg_id) = 2301;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 generic_msg_id = 1;
+  repeated CommonParam params = 2;
+  map<string, string> param_map = 3;
+}
+
+message GenericGameARsp {
+  option (pb.msg_id) = 2302;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 generic_msg_id = 2;
+  repeated CommonParam params = 3;
+  map<string, string> param_map = 4;
+}
+
+message GenericGameBReq {
+  option (pb.msg_id) = 2303;
+  option (pb.msg_type) = MsgType_KEY_B;
+  uint32 generic_msg_id = 1;
+  repeated CommonParam params = 2;
+  map<string, string> param_map = 3;
+}
+
+message GenericGameBRsp {
+  option (pb.msg_id) = 2304;
+  option (pb.msg_type) = MsgType_KEY_B;
+  StatusCode status = 1;
+  uint32 generic_msg_id = 2;
+  repeated CommonParam params = 3;
+  map<string, string> param_map = 4;
+}
+
+message GenericSceneAReq {
+  option (pb.msg_id) = 2305;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  uint32 generic_msg_id = 1;
+  repeated CommonParam params = 2;
+  map<string, string> param_map = 3;
+}
+
+message GenericSceneARsp {
+  option (pb.msg_id) = 2306;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  StatusCode status = 1;
+  uint32 generic_msg_id = 2;
+  repeated CommonParam params = 3;
+  map<string, string> param_map = 4;
+}
+
+message GenericSceneBReq {
+  option (pb.msg_id) = 2307;
+  option (pb.msg_type) = MsgType_KEY_B;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  uint32 generic_msg_id = 1;
+  repeated CommonParam params = 2;
+  map<string, string> param_map = 3;
+}
+
+message GenericSceneBRsp {
+  option (pb.msg_id) = 2308;
+  option (pb.msg_type) = MsgType_KEY_B;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  StatusCode status = 1;
+  uint32 generic_msg_id = 2;
+  repeated CommonParam params = 3;
+  map<string, string> param_map = 4;
+}
+
+message MonthCardRewardReq {
+  option (pb.msg_id) = 2309;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message MonthCardRewardRsp {
+  option (pb.msg_id) = 2310;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 monthCardRewardDays = 2;
+}
+
+message FurnitureItemChangeNotice {
+  option (pb.msg_id) = 2312;
+  StatusCode status = 1;
+  BaseItem furnitureItemInfo = 2;
+}
+
+message ChangeIsHideBirthdayReq {
+  option (pb.msg_id) = 2313;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message ChangeIsHideBirthdayRsp {
+  option (pb.msg_id) = 2314;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message TransmitSceneReq {
+  option (pb.msg_id) = 2315;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 friend_id = 1;
+}
+
+message TransmitSceneRsp {
+  option (pb.msg_id) = 2316;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 scene_id = 2;
+  uint32 channel_id = 3;
+}
+
+message ChangeHideTypeReq {
+  option (pb.msg_id) = 2317;
+  option (pb.msg_type) = MsgType_KEY_A;
+  HideType hide_type = 1;
+}
+
+message ChangeHideTypeRsp {
+  option (pb.msg_id) = 2318;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 hide_value = 2;
+}
+
+message GameRefreshNotice {
+  option (pb.msg_id) = 2320;
+  StatusCode status = 1;
+}
+
+message MPTeamCreateReq {
+  option (pb.msg_id) = 2406;
+  option (pb.msg_type) = MsgType_KEY_A;
+  string team_name = 1;
+  uint32 mode_id = 2;
+  uint32 sub_mode_id = 3;
+  uint32 character_id = 4;
+}
+
+message MPTeamCreateRsp {
+  option (pb.msg_id) = 2407;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  MPTeamDetail team_detail = 2;
+}
+
+message MPSwapCharacterReq {
+  option (pb.msg_id) = 2412;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_MP;
+  uint32 character_id = 1;
+}
+
+message MPSwapCharacterRsp {
+  option (pb.msg_id) = 2413;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  MPPlayerInfo new_info = 2;
+}
+
+message MPBeaconActionReq {
+  option (pb.msg_id) = 2414;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_MP;
+  MPBeaconAction action = 1;
+  Vector3 position = 2;
+  Vector3 rotation = 3;
+}
+
+message MPBeaconActionRsp {
+  option (pb.msg_id) = 2415;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  MPBeacon beacon = 2;
+  uint32 team_id = 3;
+}
+
+message MPTeamBeaconNotice {
+  option (pb.msg_id) = 2418;
+  StatusCode status = 1;
+  MPBeacon beacon = 2;
+  uint32 team_id = 3;
+}
+
+message MPTeamGameModeChangeReq {
+  option (pb.msg_id) = 2419;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 mode_id = 1;
+  uint32 sub_mode_id = 2;
+}
+
+message MPTeamGameModeChangeRsp {
+  option (pb.msg_id) = 2420;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+  MPGameModeInfo game_mode = 3;
+}
+
+message MPTeamGameModeChangeNotice {
+  option (pb.msg_id) = 2421;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+  MPGameModeInfo game_mode = 3;
+}
+
+message MPTeamInfoReq {
+  option (pb.msg_id) = 2422;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 team_id = 1;
+}
+
+message MPTeamInfoRsp {
+  option (pb.msg_id) = 2423;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  MPTeamDetail team_detail = 2;
+}
+
+message SceneMPBeaconNotice {
+  option (pb.msg_id) = 2424;
+  StatusCode status = 1;
+  map<uint32, MPBeacon> beacons = 2;
+}
+
+message MPBeaconCanStartNotice {
+  option (pb.msg_id) = 2430;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+  bool can_start = 3;
+}
+
+message MPGameStartReq {
+  option (pb.msg_id) = 2431;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_SCENE;
+}
+
+message MPGameStartRsp {
+  option (pb.msg_id) = 2432;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+}
+
+message MPTeamRenameReq {
+  option (pb.msg_id) = 2441;
+  option (pb.msg_type) = MsgType_KEY_A;
+  string new_name = 1;
+}
+
+message MPTeamRenameRsp {
+  option (pb.msg_id) = 2442;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  string new_name = 2;
+  uint32 team_id = 3;
+}
+
+message MPTeamInviteReq {
+  option (pb.msg_id) = 2443;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_MP;
+  uint32 target_id = 1;
+}
+
+message MPTeamInviteRsp {
+  option (pb.msg_id) = 2444;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message MPTeamJoinReq {
+  option (pb.msg_id) = 2445;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  uint32 team_id = 1;
+  uint32 character_id = 2;
+}
+
+message MPTeamJoinRsp {
+  option (pb.msg_id) = 2446;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  MPTeamDetail team_detail = 2;
+}
+
+message MPTeamQuitReq {
+  option (pb.msg_id) = 2447;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message MPTeamQuitRsp {
+  option (pb.msg_id) = 2448;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+}
+
+message MPTeamKickMemberReq {
+  option (pb.msg_id) = 2449;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_MP;
+  uint32 target_id = 1;
+}
+
+message MPTeamKickMemberRsp {
+  option (pb.msg_id) = 2450;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 target_id = 2;
+}
+
+message MPTeamDismissReq {
+  option (pb.msg_id) = 2451;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message MPTeamDismissRsp {
+  option (pb.msg_id) = 2452;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message MPTeamDismissNotice {
+  option (pb.msg_id) = 2453;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+}
+
+message MPTeamInviteNotice {
+  option (pb.msg_id) = 2454;
+  StatusCode status = 1;
+  uint32 inviter = 2;
+  MPTeamBase team_base = 3;
+}
+
+message MPTeamPlayerKickedNotice {
+  option (pb.msg_id) = 2455;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+}
+
+message PlayerNotInMPTeamNotice {
+  option (pb.msg_id) = 2456;
+  StatusCode status = 1;
+  uint32 msg_id = 2;
+  uint32 packet_id = 3;
+}
+
+message MPTeamMemberNotice {
+  option (pb.msg_id) = 2458;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+  MPTeamMembers members = 3;
+}
+
+message MPTeamRenameNotice {
+  option (pb.msg_id) = 2460;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+  string team_name = 3;
+}
+
+message PlayerMPGameNotice {
+  option (pb.msg_id) = 2462;
+  StatusCode status = 1;
+  MPTeamDetail m_p_team = 2;
+  MPPlayRoomInfo m_p_room = 3;
+  MPBeacon beacon = 4;
+}
+
+message MPRoomAssignHostNotice {
+  option (pb.msg_id) = 2465;
+  StatusCode status = 1;
+  uint32 room_id = 2;
+}
+
+message MPRoomDismissNotice {
+  option (pb.msg_id) = 2467;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+}
+
+message MPRoomEnterNotice {
+  option (pb.msg_id) = 2468;
+  StatusCode status = 1;
+  MPPlayRoomInfo room_info = 2;
+  MPGameModeInfo game_mode_info = 3;
+}
+
+message MPBeaconPlayerReadyReq {
+  option (pb.msg_id) = 2469;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  uint32 team_id = 1;
+  bool is_ready = 2;
+}
+
+message MPBeaconPlayerReadyRsp {
+  option (pb.msg_id) = 2470;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message MPPlayRoomEventReq {
+  option (pb.msg_id) = 2501;
+  option (pb.msg_type) = MsgType_SYNC;
+  option (pb.msg_route) = MsgRoute_MP;
+  repeated MPPlayRoomEvent events = 1;
+}
+
+message MPPlayRoomEventRsp {
+  option (pb.msg_id) = 2502;
+  option (pb.msg_type) = MsgType_SYNC;
+  StatusCode status = 1;
+}
+
+message MPPlayRoomEvent {
+  int32 event_type = 1;
+  int32 id = 2;
+  int64 time = 3;
+  uint32 player_id = 4;
+  int32 play_mode = 5;
+  int64 game_start_time = 6;
+  GenericParam generic_param = 7;
+  int32 star = 8;
+  uint32 count = 9;
+}
+
+message MPPlayRoomEventNotice {
+  option (pb.msg_id) = 2504;
+  option (pb.msg_type) = MsgType_SYNC;
+  StatusCode status = 1;
+  repeated MPPlayRoomEvent events = 2;
+}
+
+message MPPlayRoomRankDestroyObject {
+  uint32 player_id = 1;
+  uint32 count = 2;
+}
+
+message MPPlayRoomRankMagicPlatform {
+  uint32 player_id = 1;
+  int64 time = 2;
+}
+
+message MPPlayRoomRankCollapseObject {
+  uint32 player_id = 1;
+  uint32 count = 2;
+}
+
+message MPRoomRankSinkObjectPlayer {
+  uint32 player_id = 1;
+  uint32 score = 2;
+}
+
+message MPRoomRankSinkObjectSide {
+  uint32 side_id = 1;
+  EMPPVPResult result = 2;
+  repeated MPRoomRankSinkObjectPlayer players = 3;
+}
+
+message MPRoomRankSinkObject {
+  repeated MPRoomRankSinkObjectSide sides = 1;
+}
+
+message MPPlayRoomRankInfo {
+  int32 star = 1;
+  repeated MPPlayRoomRankDestroyObject destroy_object = 2;
+  repeated MPPlayRoomRankMagicPlatform magic_platform = 3;
+  repeated MPPlayRoomRankCollapseObject collapse_object = 5;
+  MPRoomRankSinkObject sink_object = 4;
+}
+
+message MPPlayRoomInfo {
+  bool is_ready = 1;
+  int64 game_start_time = 2;
+  MPPlayRoomInfoDestroyObject destroy_object = 3;
+  MPPlayRoomInfoMagicPlatform magic_platform = 4;
+  MPPlayRoomInfoSinkObject sink_object = 5;
+}
+
+message MPPlayRoomInfoDestroyObject {
+  repeated int32 remain_object_list = 1;
+}
+
+message MPPlayRoomInfoMagicPlatform {
+  repeated int32 show_platform_list = 1;
+  repeated uint32 finished_player_list = 2;
+}
+
+message MPSinkObjectSideInfo {
+  uint32 side_id = 1;
+  map<uint32, uint32> players = 2;
+  uint32 hits_to_sink = 3;
+  uint32 hit_taken = 4;
+}
+
+message MPPlayRoomInfoSinkObject {
+  repeated MPSinkObjectSideInfo sides = 1;
+  uint32 projectile_count = 2;
+}
+
+message MPPlayRoomReadyReq {
+  option (pb.msg_id) = 2505;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_MP;
+  bool ready = 1;
+}
+
+message MPPlayRoomReadyRsp {
+  option (pb.msg_id) = 2506;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message HandingFurnitureReq {
+  option (pb.msg_id) = 2507;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 itemId = 1;
+}
+
+message HandingFurnitureRsp {
+  option (pb.msg_id) = 2508;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  int64 furnitureId = 2;
+}
+
+message TakeOutHandingFurnitureReq {
+  option (pb.msg_id) = 2509;
+  option (pb.msg_type) = MsgType_KEY_A;
+  int64 furnitureId = 1;
+}
+
+message TakeOutHandingFurnitureRsp {
+  option (pb.msg_id) = 2510;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  int64 furnitureId = 2;
+}
+
+message SceneTransmitReq {
+  option (pb.msg_id) = 2511;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 player_id = 1;
+}
+
+message SceneTransmitRsp {
+  option (pb.msg_id) = 2512;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 scene_id = 2;
+  uint32 channel_id = 3;
+  uint32 channel_label = 4;
+}
+
+message MPPlayRoomSettlementNotice {
+  option (pb.msg_id) = 2514;
+  StatusCode status = 1;
+  MPPlayRoomRankInfo rank = 2;
+  uint32 gameplayId = 3;
+  int32 play_mode = 4;
+  repeated ItemDetail rewards = 5;
+  repeated ItemDetail extraRewards = 6;
+  int64 total_consume_time = 7;
+}
+
+message MPPlayRoomRewardInfoReq {
+  option (pb.msg_id) = 2515;
+}
+
+message MPPlayRoomRewardInfoRsp {
+  option (pb.msg_id) = 2516;
+  StatusCode status = 1;
+  uint32 score_day_remain = 2;
+  uint32 score_week_remain = 3;
+  uint32 extra_bonus_day_remain = 4;
+  uint32 extra_bonus_week_remain = 5;
+  uint32 extra_mag_day_remain = 6;
+  uint32 extra_mag_week_remain = 7;
+}
+
+message MPPlayRoomExitReq {
+  option (pb.msg_id) = 2517;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_MP;
+}
+
+message MPPlayRoomExitRsp {
+  option (pb.msg_id) = 2518;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+}
+
+message MPPlayRoomExitNotice {
+  option (pb.msg_id) = 2519;
+  StatusCode status = 1;
+  uint32 team_id = 2;
+  uint32 player_id = 3;
+}
+
+message UploadFGBytesNotice {
+  option (pb.msg_id) = 2520;
+  StatusCode status = 1;
+}
+
+message UploadFGBytesReq {
+  option (pb.msg_id) = 2521;
+  bytes info = 1;
+}
+
+message UploadFGBytesRsp {
+  option (pb.msg_id) = 2522;
+  StatusCode status = 1;
+}
+
+message BuyGameCoinReq {
+  option (pb.msg_id) = 2531;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 buy_count = 1;
+}
+
+message BuyGameCoinRsp {
+  option (pb.msg_id) = 2532;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail itemDetails = 2;
+}
+
+message FreezePlayerActionNotice {
+  option (pb.msg_id) = 2534;
+  StatusCode status = 1;
+  uint32 verification_code = 2;
+}
+
+message UnfreezePlayerActionReq {
+  option (pb.msg_id) = 2535;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 verification_code = 1;
+}
+
+message UnfreezePlayerActionRsp {
+  option (pb.msg_id) = 2536;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message UploadPhotoShareReq {
+  option (pb.msg_id) = 2551;
+  option (pb.msg_type) = MsgType_KEY_A;
+  bytes file = 1;
+  string title = 2;
+  string tag1 = 3;
+  string tag2 = 4;
+  CameraParameters camera_param = 5;
+  bool is_activity = 6;
+  string tag3 = 7;
+}
+
+message UploadPhotoShareRsp {
+  option (pb.msg_id) = 2552;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  PhotoDetailInfo info = 2;
+}
+
+message ChangePhotoShareTitleReq {
+  option (pb.msg_id) = 2553;
+  option (pb.msg_type) = MsgType_KEY_A;
+  int64 code = 1;
+  string title = 2;
+  string tag1 = 3;
+  string tag2 = 4;
+}
+
+message ChangePhotoShareTitleRsp {
+  option (pb.msg_id) = 2554;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  string title = 2;
+  string tag1 = 3;
+  string tag2 = 4;
+}
+
+message PhotoShareSearchReq {
+  option (pb.msg_id) = 2555;
+  PhotoSearchType search_type = 1;
+  PhotoSearchTextType text_type = 2;
+  string text = 3;
+  uint32 startIndex = 4;
+  uint32 endIndex = 5;
+}
+
+message PhotoShareSearchRsp {
+  option (pb.msg_id) = 2556;
+  StatusCode status = 1;
+  repeated PhotoPreviewInfo photos = 2;
+  uint32 totalNum = 3;
+  uint32 endIndex = 4;
+  uint32 todayUploadLimit = 5;
+  repeated PhotoPreviewInfo activity_photos = 6;
+  uint32 uploadMaxNum = 7;
+}
+
+message PhotoShareDetailReq {
+  option (pb.msg_id) = 2557;
+  int64 code = 1;
+  PhotoSearchType search_type = 2;
+}
+
+message PhotoShareDetailRsp {
+  option (pb.msg_id) = 2558;
+  StatusCode status = 1;
+  PhotoDetailInfo info = 2;
+}
+
+message OperatePhotoShareReq {
+  option (pb.msg_id) = 2559;
+  option (pb.msg_type) = MsgType_KEY_A;
+  int64 code = 1;
+  PhotoOperateType operate_type = 2;
+  uint32 activity_id = 3;
+}
+
+message OperatePhotoShareRsp {
+  option (pb.msg_id) = 2560;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  int64 code = 2;
+}
+
+message PhotoShareCopyFashionDyeReq {
+  option (pb.msg_id) = 2561;
+  option (pb.msg_type) = MsgType_KEY_A;
+  int64 code = 1;
+  PhotoShareOutfit outfit = 2;
+  uint32 activity_id = 3;
+}
+
+message PhotoShareCopyFashionDyeRsp {
+  option (pb.msg_id) = 2562;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message PhotoSharePaymentAddUploadGridReq {
+  option (pb.msg_id) = 2563;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message PhotoSharePaymentAddUploadGridRsp {
+  option (pb.msg_id) = 2564;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message GetExpressAddressReq {
+  option (pb.msg_id) = 2571;
+}
+
+message GetExpressAddressRsp {
+  option (pb.msg_id) = 2572;
+  StatusCode status = 1;
+  string name = 2;
+  string phone = 3;
+  string address = 4;
+  repeated BaseItem items = 5;
+  string orderNo = 6;
+}
+
+message UploadExpressAddressReq {
+  option (pb.msg_id) = 2573;
+  option (pb.msg_type) = MsgType_KEY_A;
+  string name = 1;
+  string phone = 2;
+  string address = 3;
+  repeated BaseItem items = 4;
+}
+
+message UploadExpressAddressRsp {
+  option (pb.msg_id) = 2574;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated BaseItem items = 2;
+  string orderNo = 3;
+}
+
+message CollectMoonReq {
+  option (pb.msg_id) = 2575;
+  uint32 moonId = 1;
+}
+
+message CollectMoonRsp {
+  option (pb.msg_id) = 2576;
+  StatusCode status = 1;
+  uint32 moonId = 2;
+  repeated ItemDetail rewards = 3;
+}
+
+message GetCollectMoonInfoReq {
+  option (pb.msg_id) = 2577;
+  uint32 sceneId = 1;
+}
+
+message EmotionMoonInfo {
+  uint32 moonId = 1;
+  bool interacted = 2;
+}
+
+message GetCollectMoonInfoRsp {
+  option (pb.msg_id) = 2578;
+  StatusCode status = 1;
+  uint32 sceneId = 2;
+  repeated uint32 collectedMoonIds = 3;
+  repeated EmotionMoonInfo emotionMoons = 4;
+}
+
+message CollectMoonInfoUpdateNotice {
+  option (pb.msg_id) = 2580;
+  StatusCode status = 1;
+}
+
+message EmotionMoonInteractReq {
+  option (pb.msg_id) = 2581;
+  uint32 emotionMoonId = 1;
+}
+
+message EmotionMoonInteractRsp {
+  option (pb.msg_id) = 2582;
+  StatusCode status = 1;
+  EmotionMoonInfo info = 2;
+}
+
+message BlessTreeNotice {
+  option (pb.msg_id) = 2584;
+  StatusCode status = 1;
+  map<uint32, PlayerBlessTreeInfo> tress = 2;
+}
+
+message BlessTreeReq {
+  option (pb.msg_id) = 2585;
+  uint32 defId = 1;
+}
+
+message BlessTreeRsp {
+  option (pb.msg_id) = 2586;
+  StatusCode status = 1;
+  uint32 defId = 2;
+  PlayerBlessTreeInfo tress = 3;
+}
+
+message BlessTreeUnlockReq {
+  option (pb.msg_id) = 2587;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 defId = 1;
+  uint32 treeId = 2;
+}
+
+message BlessTreeUnlockRsp {
+  option (pb.msg_id) = 2588;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 defId = 2;
+  uint32 treeId = 3;
+  repeated ItemDetail rewards = 4;
+}
+
+message DailyTaskUpdateNotice {
+  option (pb.msg_id) = 2601;
+  StatusCode status = 1;
+  map<uint32, uint32> tasks = 2;
+  uint32 today_converted = 3;
+  uint32 exchange_times_left = 4;
+  uint32 progress = 5;
+}
+
+message DailyTaskExchangeReq {
+  option (pb.msg_id) = 2602;
+  option (pb.msg_type) = MsgType_KEY_A;
+  bool exchange_all = 1;
+}
+
+message DailyTaskExchangeRsp {
+  option (pb.msg_id) = 2603;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+  uint32 today_converted = 3;
+  uint32 exchange_times_left = 4;
+}
+
+message MPGameWeaponUpdateNotice {
+  option (pb.msg_id) = 2604;
+  StatusCode status = 1;
+  uint32 instance_id = 2;
+}
+
+message GardenFurnitureRemoveAllReq {
+  option (pb.msg_id) = 2611;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message GardenFurnitureRemoveAllRsp {
+  option (pb.msg_id) = 2612;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message GardenFurnitureBatchUpdateNotice {
+  option (pb.msg_id) = 2614;
+  StatusCode status = 1;
+  uint32 player_id = 2;
+  uint32 furniturePointNum = 3;
+  repeated FurnitureDetailsInfo new_furniture_list = 4;
+}
+
+message GardenFurnitureSaveReq {
+  option (pb.msg_id) = 2615;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 scheme_id = 1;
+}
+
+message GardenFurnitureSaveRsp {
+  option (pb.msg_id) = 2616;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 scheme_id = 2;
+}
+
+message GardenFurnitureApplySchemeReq {
+  option (pb.msg_id) = 2617;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 scheme_id = 1;
+}
+
+message GardenFurnitureApplySchemeRsp {
+  option (pb.msg_id) = 2618;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 scheme_id = 2;
+}
+
+message GardenSchemeFurnitureListReq {
+  option (pb.msg_id) = 2619;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 scheme_id = 1;
+}
+
+message GardenSchemeFurnitureListRsp {
+  option (pb.msg_id) = 2620;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 scheme_id = 2;
+  repeated uint32 furnitureItemId = 3;
+}
+
+message GardenFurnitureSchemeSetNameReq {
+  option (pb.msg_id) = 2621;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 scheme_id = 1;
+  string name = 2;
+}
+
+message GardenFurnitureSchemeSetNameRsp {
+  option (pb.msg_id) = 2622;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 scheme_id = 2;
+  string name = 3;
+}
+
+message GardenFurnitureSchemeReq {
+  option (pb.msg_id) = 2623;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message GardenFurnitureSchemeRsp {
+  option (pb.msg_id) = 2624;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  map<uint32, string> schemes = 2;
+}
+
+message GardenPlaceCharacterReq {
+  option (pb.msg_id) = 2625;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 character_id = 1;
+  int64 furniture_id = 2;
+  int32 seat_id = 3;
+  bool is_remove = 4;
+}
+
+message GardenPlaceCharacterRsp {
+  option (pb.msg_id) = 2626;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 character_id = 2;
+  int64 furniture_id = 3;
+  int32 seat_id = 4;
+  bool is_remove = 5;
+}
+
+message GardenPlaceCharacterNotice {
+  option (pb.msg_id) = 2628;
+  StatusCode status = 1;
+  ScenePlacedCharacter character = 2;
+  uint32 remove_character_id = 3;
+}
+
+message GMRecommendChannelNotice {
+  option (pb.msg_id) = 2630;
+  StatusCode status = 1;
+  repeated GMRecommendChannel channel_list = 2;
+}
+
+message UpdatePlayerAppearanceReq {
+  option (pb.msg_id) = 2631;
+  option (pb.msg_type) = MsgType_KEY_A;
+  PlayerAppearance appearance = 1;
+}
+
+message UpdatePlayerAppearanceRsp {
+  option (pb.msg_id) = 2632;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  PlayerAppearance appearance = 2;
+}
+
+message ActivityTurntableDataNotice {
+  option (pb.msg_id) = 2634;
+  StatusCode status = 1;
+  repeated PlayerActivityTurntable activities = 2;
+}
+
+message ActivityTurntableDrawReq {
+  option (pb.msg_id) = 2635;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activity_id = 1;
+  uint32 draw_times = 2;
+}
+
+message ActivityTurntableDrawRsp {
+  option (pb.msg_id) = 2636;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 activity_id = 2;
+  repeated uint32 rewardIndexes = 3;
+  repeated ItemDetail rewards = 4;
+}
+
+message ActivityTurntableRecordReq {
+  option (pb.msg_id) = 2637;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activity_id = 1;
+  uint32 page = 2;
+}
+
+message ActivityTurntableRecordRsp {
+  option (pb.msg_id) = 2638;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 activity_id = 2;
+  uint32 page = 3;
+  uint32 totalPage = 4;
+  repeated TurntableDrawRecord records = 5;
+}
+
+message AbyssServerRankNotice {
+  option (pb.msg_id) = 2648;
+  StatusCode status = 1;
+  uint32 rank = 2;
+}
+
+message UseItemFriendIntimacyReq {
+  option (pb.msg_id) = 2651;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 item_id = 1;
+  uint32 friend_id = 2;
+}
+
+message UseItemFriendIntimacyRsp {
+  option (pb.msg_id) = 2652;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 friend_id = 2;
+  uint32 intimacy = 3;
+}
+
+message IntimacyGiftDayCountNotice {
+  option (pb.msg_id) = 2658;
+  StatusCode status = 1;
+  uint32 count = 2;
+}
+
+message AbyssAllServerRankReq {
+  option (pb.msg_id) = 2661;
+  uint32 seasonId = 1;
+  AbyssRankType bonus_type = 2;
+}
+
+message AbyssAllServerRankInfo {
+  uint32 seasonId = 1;
+  uint32 totalTime = 2;
+  PlayerBriefInfo playerInfo = 5;
+}
+
+message AbyssAllServerRankRsp {
+  option (pb.msg_id) = 2662;
+  StatusCode status = 1;
+  repeated AbyssAllServerRankInfo rankList = 2;
+}
+
+message ChangeMusicalItemReq {
+  option (pb.msg_id) = 2671;
+  option (pb.msg_type) = MsgType_KEY_A;
+  MusicalItemSource source = 1;
+  int64 musical_item_instance_id = 2;
+}
+
+message ChangeMusicalItemRsp {
+  option (pb.msg_id) = 2672;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  MusicalItemSource source = 2;
+  int64 musical_item_instance_id = 3;
+  uint32 musical_item_id = 4;
+}
+
+message PlayMusicNoteReq {
+  option (pb.msg_id) = 2673;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  uint32 music_note_id = 1;
+  uint32 join_player_id = 2;
+}
+
+message PlayMusicNoteRsp {
+  option (pb.msg_id) = 2674;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 player_id = 2;
+  uint32 music_note_id = 3;
+  int64 start_time = 4;
+}
+
+message WishListOperateReq {
+  option (pb.msg_id) = 2681;
+  option (pb.msg_type) = MsgType_KEY_A;
+  WishListOperateType operateType = 1;
+  uint32 shopId = 2;
+  uint32 gridId = 3;
+}
+
+message WishListOperateRsp {
+  option (pb.msg_id) = 2682;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  WishListOperateType operateType = 2;
+  uint32 shopId = 3;
+  uint32 gridId = 4;
+  uint32 poolId = 5;
+}
+
+message WishListByShopIdReq {
+  option (pb.msg_id) = 2683;
+  uint32 shopId = 1;
+  uint32 gridId = 2;
+}
+
+message WishListByShopIdRsp {
+  option (pb.msg_id) = 2684;
+  StatusCode status = 1;
+  repeated FriendBriefInfo info = 2;
+  uint32 weekSendCount = 3;
+}
+
+message WishListByFriendIdReq {
+  option (pb.msg_id) = 2685;
+  uint32 playerId = 1;
+}
+
+message WishListByFriendIdRsp {
+  option (pb.msg_id) = 2686;
+  StatusCode status = 1;
+  uint32 playerId = 2;
+  repeated WishListInfo wishList = 3;
+  uint32 weekSendCount = 4;
+}
+
+message WishListBuyNotice {
+  option (pb.msg_id) = 2688;
+  StatusCode status = 1;
+  uint32 shopId = 2;
+  ShopGrid grids = 3;
+}
+
+message WishListBuyReq {
+  option (pb.msg_id) = 2689;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 playerId = 1;
+  WishListInfo info = 2;
+}
+
+message WishListBuyRsp {
+  option (pb.msg_id) = 2690;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 playerId = 2;
+  WishListInfo info = 3;
+  uint32 weekSendCount = 4;
+}
+
+message SPOperateReq {
+  option (pb.msg_id) = 2695;
+  option (pb.msg_type) = MsgType_KEY_A;
+  SPOperateType operateType = 1;
+  string password = 2;
+  string old_password = 3;
+}
+
+message SPOperateRsp {
+  option (pb.msg_id) = 2696;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  SPOperateType operateType = 2;
+  bool sp_open_status = 3;
+  bool sp_check_status = 4;
+}
+
+message BossRushInfoReq {
+  option (pb.msg_id) = 2701;
+  uint32 season_id = 1;
+}
+
+message BossRushInfoRsp {
+  option (pb.msg_id) = 2702;
+  StatusCode status = 1;
+  BossRushInfo info = 2;
+}
+
+message BossRushStartChallengeReq {
+  option (pb.msg_id) = 2703;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 season_id = 1;
+  int32 stage_index = 2;
+}
+
+message BossRushStartChallengeRsp {
+  option (pb.msg_id) = 2704;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 season_id = 2;
+  BossRushStageInfo stage_info = 3;
+}
+
+message BossRushEnterStageReq {
+  option (pb.msg_id) = 2705;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 season_id = 1;
+  repeated uint32 characters = 2;
+}
+
+message BossRushEnterStageRsp {
+  option (pb.msg_id) = 2706;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 season_id = 2;
+  BossRushStageBattleInfo battle_info = 3;
+}
+
+message BossRushStartBattleReq {
+  option (pb.msg_id) = 2707;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 season_id = 1;
+}
+
+message BossRushStartBattleRsp {
+  option (pb.msg_id) = 2708;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 season_id = 2;
+  int32 stage_index = 3;
+  int64 battle_start_time = 4;
+}
+
+message BossRushLeaveStageReq {
+  option (pb.msg_id) = 2709;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 season_id = 1;
+  uint64 total_damage_hp = 2;
+  bool win = 3;
+  BossRushStageBattleInfo battle_info = 4;
+}
+
+message BossRushLeaveStageRsp {
+  option (pb.msg_id) = 2710;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint64 stage_best_score = 2;
+  uint64 best_total_score = 3;
+  uint32 total_rank_ratio = 4;
+}
+
+message BossRushFriendRankReq {
+  option (pb.msg_id) = 2711;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 season_id = 1;
+}
+
+message BossRushFriendRankInfo {
+  PlayerBriefInfo player_info = 1;
+  BossRushRankInfo rank_info = 2;
+}
+
+message BossRushFriendRankRsp {
+  option (pb.msg_id) = 2712;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 season_id = 2;
+  repeated BossRushFriendRankInfo rank_info = 3;
+}
+
+message BossRushFriendDetailReq {
+  option (pb.msg_id) = 2713;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 player_id = 1;
+}
+
+message BossRushSeasonDetailStage {
+  int32 stage_index = 1;
+  uint64 best_score = 2;
+  bool is_passed = 3;
+  repeated BossRushSeasonDetailStageTeam teams = 4;
+}
+
+message BossRushSeasonDetail {
+  uint32 season_id = 1;
+  uint64 score = 2;
+  uint32 rank_ratio = 3;
+  repeated BossRushSeasonDetailStage stage = 4;
+}
+
+message BossRushFriendDetailRsp {
+  option (pb.msg_id) = 2714;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 player_id = 2;
+  repeated BossRushSeasonDetail details = 3;
+}
+
+message BossRushTerminateChallengeReq {
+  option (pb.msg_id) = 2715;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 season_id = 1;
+}
+
+message BossRushTerminateChallengeRsp {
+  option (pb.msg_id) = 2716;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 season_id = 2;
+}
+
+message BossRushQuestRewardReq {
+  option (pb.msg_id) = 2717;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 season_id = 1;
+  uint32 achieve_id = 2;
+}
+
+message BossRushQuestRewardRsp {
+  option (pb.msg_id) = 2718;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 season_id = 2;
+  uint32 achieve_id = 3;
+  repeated ItemDetail rewards = 4;
+}
+
+message RestaurantGameInfoReq {
+  option (pb.msg_id) = 2731;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activity_id = 1;
+}
+
+message RestaurantGameInfoRsp {
+  option (pb.msg_id) = 2732;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 activity_id = 2;
+  repeated RestaurantGameGridInfo grid_list = 3;
+  RestaurantGameDungeonInfo dungeon_info = 4;
+}
+
+message RestaurantGameOperateReq {
+  option (pb.msg_id) = 2733;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activity_id = 1;
+  RestaurantGameOperateType type = 2;
+  uint32 buy_pool_id = 3;
+  repeated uint32 grid = 4;
+}
+
+message RestaurantGameOperateRsp {
+  option (pb.msg_id) = 2734;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 activity_id = 2;
+  repeated RestaurantGameGridInfo grid = 3;
+  repeated ItemDetail itemDetails = 4;
+}
+
+message RestaurantGameEatReq {
+  option (pb.msg_id) = 2735;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 customer_index = 1;
+  uint32 grid = 2;
+  uint32 activity_id = 3;
+}
+
+message RestaurantGameEatRsp {
+  option (pb.msg_id) = 2736;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 customer_index = 2;
+  repeated RestaurantGameGridInfo grid = 3;
+  RestaurantGameDungeonInfo dungeon_info = 4;
+  uint32 activity_id = 5;
+}
+
+message RestaurantGameDayNotice {
+  option (pb.msg_id) = 2738;
+  StatusCode status = 1;
+  RestaurantGameDungeonInfo dungeon_info = 2;
+  uint32 activity_id = 3;
+}
+
+message RestaurantGameQuestRewardReq {
+  option (pb.msg_id) = 2739;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 quest_id = 1;
+  uint32 activity_id = 2;
+}
+
+message RestaurantGameQuestRewardRsp {
+  option (pb.msg_id) = 2740;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  RestaurantGameQuestInfo quest = 2;
+  repeated ItemDetail itemDetails = 3;
+  uint32 activity_id = 4;
+}
+
+message MoonQuestGamePlayRewardNotice {
+  option (pb.msg_id) = 2742;
+  StatusCode status = 1;
+  uint32 id = 2;
+  repeated ItemDetail rewards = 3;
+}
+
+message PlaceMoonSpotReq {
+  option (pb.msg_id) = 2743;
+  option (pb.msg_type) = MsgType_KEY_A;
+  MoonSpotOperateType operate = 1;
+  MoonSpotData data = 2;
+}
+
+message PlaceMoonSpotRsp {
+  option (pb.msg_id) = 2744;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message PlaceMoonSpotNotice {
+  option (pb.msg_id) = 2746;
+  StatusCode status = 1;
+  MoonSpotOperateType operate = 2;
+  MoonSpotData data = 3;
+  uint32 player_id = 4;
+}
+
+message SetRoomDecorReq {
+  option (pb.msg_id) = 2747;
+  option (pb.msg_type) = MsgType_KEY_A;
+  repeated RoomDecorData decor_list = 1;
+}
+
+message SetRoomDecorRsp {
+  option (pb.msg_id) = 2748;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message RoomDecorNotice {
+  option (pb.msg_id) = 2750;
+  StatusCode status = 1;
+  repeated RoomDecorData decor_list = 2;
+}
+
+message DungeonOpenFinalBoxNotice {
+  option (pb.msg_id) = 2760;
+  StatusCode status = 1;
+  uint32 dungeonId = 2;
+}
+
+message SceneSitVehicleReq {
+  option (pb.msg_id) = 2765;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  uint32 chairId = 1;
+  int32 seatId = 2;
+  bool isSit = 3;
+}
+
+message SceneSitVehicleRsp {
+  option (pb.msg_id) = 2766;
+  StatusCode status = 1;
+  uint32 playerId = 2;
+  uint32 chairId = 3;
+  int32 seatId = 4;
+  bool isSit = 5;
+}
+
+message InheritCodeUseReq {
+  option (pb.msg_id) = 3001;
+  option (pb.msg_type) = MsgType_KEY_A;
+  string code = 1;
+}
+
+message InheritCodeUseRsp {
+  option (pb.msg_id) = 3002;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  string codeStr = 2;
+  repeated ItemDetail rewards = 3;
+}
+
+message ActivitySandbagNotice {
+  option (pb.msg_id) = 4500;
+  StatusCode status = 1;
+  repeated PlayerActivitySandbag info = 2;
+}
+
+message ActivitySandbagRewardReq {
+  option (pb.msg_id) = 4501;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activity_id = 1;
+  ActivitySandbagRewardType reward_type = 2;
+  repeated uint32 seq_list = 3;
+}
+
+message ActivitySandbagRewardRsp {
+  option (pb.msg_id) = 4502;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 activity_id = 2;
+  repeated uint32 seq_list = 3;
+  repeated ItemDetail rewards = 4;
+}
+
+message ActivitySandbagHitReq {
+  option (pb.msg_id) = 4503;
+  uint32 activity_id = 1;
+  uint32 npc_id = 2;
+  uint32 hit_count = 3;
+}
+
+message ActivitySandbagHitRsp {
+  option (pb.msg_id) = 4504;
+  StatusCode status = 1;
+  uint32 activity_id = 2;
+  uint32 npc_id = 3;
+  uint32 hit_count = 4;
+}
+
+message ActivitySandbagDropNotice {
+  option (pb.msg_id) = 4508;
+  StatusCode status = 1;
+  uint32 activity_id = 2;
+  repeated PlayerActivityDailyBox box_list = 3;
+}
+
+message ActivityRecallNotice {
+  option (pb.msg_id) = 4510;
+  StatusCode status = 1;
+  repeated PlayerActivityRecallData info = 2;
+}
+
+message ActivityRecallRewardClaimReq {
+  option (pb.msg_id) = 4511;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 activity_id = 1;
+  uint32 condition_id = 2;
+}
+
+message ActivityRecallRewardClaimRsp {
+  option (pb.msg_id) = 4512;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 activity_id = 2;
+  uint32 condition_id = 3;
+  repeated ItemDetail rewards = 4;
+}
+
+message RecallCodeUseReq {
+  option (pb.msg_id) = 4513;
+  option (pb.msg_type) = MsgType_KEY_A;
+  string code = 1;
+}
+
+message RecallCodeUseRsp {
+  option (pb.msg_id) = 4514;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail rewards = 2;
+}
+
+message ActivityUploadWishTxtReq {
+  option (pb.msg_id) = 4515;
+  option (pb.msg_type) = MsgType_KEY_A;
+  string txt = 1;
+  uint32 activity_id = 2;
+}
+
+message ActivityUploadWishTxtRsp {
+  option (pb.msg_id) = 4516;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  string txt = 2;
+  uint32 activity_id = 3;
+}
+
+message ActivityKoiNotice {
+  option (pb.msg_id) = 4518;
+  StatusCode status = 1;
+  repeated PlayerActivityKoiData info = 2;
+}
+
+message ActivityKoiUseItemReq {
+  option (pb.msg_id) = 4519;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 num = 1;
+  uint32 activity_id = 2;
+}
+
+message ActivityKoiUseItemRsp {
+  option (pb.msg_id) = 4520;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 num = 2;
+  repeated string codes = 3;
+  uint32 activity_id = 4;
+}
+
+message TreasureDigReq {
+  option (pb.msg_id) = 4521;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 treasure_id = 1;
+}
+
+message TreasureDigRsp {
+  option (pb.msg_id) = 4522;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 treasure_id = 2;
+  repeated ItemDetail rewards = 3;
+  bool success = 4;
+}
+
+message TreasureIllustrationInfoReq {
+  option (pb.msg_id) = 4523;
+}
+
+message TreasureIllustrationInfoRsp {
+  option (pb.msg_id) = 4524;
+  StatusCode status = 1;
+  repeated uint32 utensil_reward = 2;
+  repeated uint32 book_reward = 3;
+  repeated TreasureAchieve achieves = 4;
+  repeated uint32 treasure_reward = 5;
+  repeated uint32 shovel_reward = 6;
+}
+
+message TreasureIllustrationRewardReq {
+  option (pb.msg_id) = 4525;
+  option (pb.msg_type) = MsgType_KEY_A;
+  EArchaeologyType archaeology_type = 1;
+  uint32 id = 2;
+}
+
+message TreasureIllustrationRewardRsp {
+  option (pb.msg_id) = 4526;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  EArchaeologyType archaeology_type = 2;
+  uint32 id = 3;
+  repeated ItemDetail rewards = 4;
+}
+
+message GetTreasureAchieveRewardReq {
+  option (pb.msg_id) = 4527;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 achieve_id = 1;
+  EArchaeologyType archaeology_type = 2;
+}
+
+message GetTreasureAchieveRewardRsp {
+  option (pb.msg_id) = 4528;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+  repeated uint32 rewarded_achieve_ids = 3;
+}
+
+message PetCaptureReq {
+  option (pb.msg_id) = 4531;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 monster_id = 1;
+  uint32 hp = 2;
+  uint32 max_hp = 3;
+  uint32 catcher_id = 4;
+  uint32 catch_area_id = 6;
+}
+
+message PetCaptureRsp {
+  option (pb.msg_id) = 4532;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  bool success = 2;
+  repeated ItemDetail items = 3;
+}
+
+message PetRenameReq {
+  option (pb.msg_id) = 4533;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 pet_instance_id = 1;
+  string name = 2;
+}
+
+message PetRenameRsp {
+  option (pb.msg_id) = 4534;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 pet_instance_id = 2;
+  string name = 3;
+}
+
+message PetDecomposeReq {
+  option (pb.msg_id) = 4535;
+  option (pb.msg_type) = MsgType_KEY_A;
+  repeated uint32 pet_instance_ids = 1;
+}
+
+message PetDecomposeRsp {
+  option (pb.msg_id) = 4536;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated uint32 pet_instance_ids = 2;
+  repeated ItemDetail items = 3;
+}
+
+message PetWarehouseLimitNotice {
+  option (pb.msg_id) = 4538;
+  StatusCode status = 1;
+  uint32 warehouse_limit = 2;
+}
+
+message GetPetReq {
+  option (pb.msg_id) = 4539;
+  uint32 startIndex = 1;
+  uint32 endIndex = 2;
+}
+
+message GetPetRsp {
+  option (pb.msg_id) = 4540;
+  StatusCode status = 1;
+  repeated PetInstance pets = 2;
+  uint32 totalNum = 3;
+  uint32 endIndex = 4;
+}
+
+message ChangePetReq {
+  option (pb.msg_id) = 4541;
+  uint32 pet_instance_id = 1;
+}
+
+message ChangePetRsp {
+  option (pb.msg_id) = 4542;
+  StatusCode status = 1;
+  uint32 pet_instance_id = 2;
+}
+
+message ChooseGachaReq {
+  option (pb.msg_id) = 4543;
+  option (pb.msg_type) = MsgType_KEY_A;
+  uint32 choose_gacha_pool = 1;
+  uint32 gacha_id = 2;
+}
+
+message ChooseGachaRsp {
+  option (pb.msg_id) = 4544;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  uint32 choose_gacha_pool = 2;
+  uint32 gacha_id = 3;
+}
+
+message GomokuSinglePlayerRewardReq {
+  option (pb.msg_id) = 4600;
+  option (pb.msg_type) = MsgType_KEY_A;
+  repeated int32 board = 1;
+  bool is_use_game_coin = 2;
+  int32 self = 3;
+  int32 lastRow = 4;
+  int32 lastCol = 5;
+}
+
+message GomokuSinglePlayerRewardRsp {
+  option (pb.msg_id) = 4601;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  repeated ItemDetail items = 2;
+  repeated ItemDetail extraRewards = 3;
+  bool isSelfWin = 4;
+}
+
+message CollapseFailReq {
+  option (pb.msg_id) = 4700;
+  option (pb.msg_type) = MsgType_KEY_A;
+}
+
+message CollapseFailRsp {
+  option (pb.msg_id) = 4701;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message GomokuOnlinePlayerReadyReq {
+  option (pb.msg_id) = 4602;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  int64 id = 1;
+  uint32 coin_num = 2;
+}
+
+message GomokuOnlinePlayerReadyRsp {
+  option (pb.msg_id) = 4603;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message CollapseFailNotice {
+  option (pb.msg_id) = 4702;
+  StatusCode status = 1;
+  int64 player_id = 2;
+}
+
+message GomokuOnlinePlayerWatchReq {
+  option (pb.msg_id) = 4604;
+  option (pb.msg_type) = MsgType_KEY_A;
+  int64 id = 1;
+}
+
+message GomokuOnlinePlayerWatchRsp {
+  option (pb.msg_id) = 4605;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message GomokuOnlinePlayerNotice {
+  option (pb.msg_id) = 4606;
+  StatusCode status = 1;
+  int64 first_player_id = 2;
+  int64 player1_id = 3;
+  int64 player2_id = 4;
+}
+
+message GomokuOnlinePlayerWatchNotice {
+  option (pb.msg_id) = 4607;
+  StatusCode status = 1;
+  int64 id = 2;
+  uint32 player_id = 3;
+}
+
+message GomokuOnlinePlayerRemoveNotice {
+  option (pb.msg_id) = 4608;
+  StatusCode status = 1;
+  int64 id = 2;
+  int64 winner_id = 3;
+  EGomokuOverReason over_reason = 4;
+}
+
+message GetGomokuOnlineChessboardReq {
+  option (pb.msg_id) = 4609;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  int64 id = 1;
+}
+
+message GetGomokuOnlineChessboardRsp {
+  option (pb.msg_id) = 4610;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  EGomokuChessBoardStatus boardState = 2;
+  repeated PlayerBriefInfo chest_players = 3;
+  repeated PlayerBriefInfo watch_players = 4;
+  uint32 next_player_id = 5;
+  int64 turn_deadline = 6;
+  repeated int32 board = 7;
+}
+
+message GomokuOnlinePlayerPlaceStoneReq {
+  option (pb.msg_id) = 4611;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  int64 id = 1;
+  int32 row = 2;
+  int32 col = 3;
+}
+
+message GomokuOnlinePlayerPlaceStoneRsp {
+  option (pb.msg_id) = 4612;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  bool is_win = 2;
+  uint32 next_player_id = 3;
+  int64 turn_deadline = 4;
+}
+
+message GomokuOnlinePlayerPlaceStoneNotice {
+  option (pb.msg_id) = 4613;
+  StatusCode status = 1;
+  int64 id = 2;
+  int32 row = 3;
+  int32 col = 4;
+  int32 chess = 5;
+  uint32 next_player_id = 6;
+  int64 turn_deadline = 7;
+  bool is_win = 8;
+}
+
+message GomokuOnlinePlayerLeaveReq {
+  option (pb.msg_id) = 4614;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  int64 id = 1;
+}
+
+message GomokuOnlinePlayerLeaveRsp {
+  option (pb.msg_id) = 4615;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+}
+
+message GomokuOnlinePlayerLeaveNotice {
+  option (pb.msg_id) = 4616;
+  StatusCode status = 1;
+  int64 id = 2;
+  uint32 player_id = 3;
+  bool is_player = 4;
+}
+
+message GomokuOnlinePlayerStartPlayReq {
+  option (pb.msg_id) = 4617;
+  option (pb.msg_type) = MsgType_KEY_A;
+  option (pb.msg_route) = MsgRoute_SCENE;
+  int64 id = 1;
+}
+
+message GomokuOnlinePlayerStartPlayRsp {
+  option (pb.msg_id) = 4618;
+  option (pb.msg_type) = MsgType_KEY_A;
+  StatusCode status = 1;
+  int64 turn_deadline = 2;
+}
+
+message GomokuOnlinePlayerStartPlayNotice {
+  option (pb.msg_id) = 4619;
+  StatusCode status = 1;
+  int64 id = 2;
+  uint32 first_player_id = 3;
+  int64 turn_deadline = 4;
+}
+
+message GomokuOnlineSettlementNotice {
+  option (pb.msg_id) = 4620;
+  StatusCode status = 1;
+  int64 id = 2;
+  bool is_win = 3;
+  EGomokuOverReason over_reason = 4;
+  repeated ItemDetail items = 5;
+}

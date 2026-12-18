@@ -1,0 +1,147 @@
+//! Completed business facts. Producers use the receipt key for same-action identity.
+use lh_types::{ChallengeDurationMs, DurationMs, PlayerId};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProgressFact {
+    pub player: PlayerId,
+    pub action: String,
+    pub event: ProgressEvent,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ProgressEvent {
+    GachaDrawn {
+        banner_id: u32,
+        quantity: u32,
+    },
+    ChestCollected {
+        count: u32,
+    },
+    Gathered {
+        scene_id: u32,
+        tool: u32,
+        items: Vec<(u32, u32)>,
+    },
+    FishCaught {
+        item_id: u32,
+        quantity: u32,
+    },
+    MonsterKilled {
+        scene_id: u32,
+        dungeon_id: Option<u32>,
+        monster_id: u32,
+    },
+    ItemSpent {
+        item_id: u32,
+        quantity: u32,
+    },
+    ActionPerformed {
+        action_id: u32,
+        emotion: bool,
+    },
+    GardenLiked,
+    MechanismUsed {
+        mechanism_id: u32,
+    },
+    QuestTalked {
+        npc_id: u32,
+        dialog_id: u32,
+    },
+    SceneEntered {
+        scene_id: u32,
+    },
+    AreaUnlocked {
+        scene_id: u32,
+        area_id: u32,
+    },
+    ItemReceived {
+        item_id: u32,
+        quantity: u32,
+    },
+    SideQuestClaimed {
+        quest_id: u32,
+        scene_id: u32,
+    },
+    DungeonChestOpened {
+        dungeon_id: u32,
+        reward_type: u32,
+    },
+    MissionFinished {
+        scene_id: u32,
+        battle_id: u32,
+        mission_type: i32,
+    },
+    EncounterWon {
+        scene_id: u32,
+        encounter_id: u32,
+    },
+    RiddleFinished {
+        scene_id: u32,
+        riddle_id: u32,
+        won: bool,
+        first_win: bool,
+    },
+    ChallengeFinished {
+        scene_id: u32,
+        challenge_id: u32,
+        duration: ChallengeDurationMs,
+        stars: u32,
+        first_clear: bool,
+    },
+    DungeonCleared {
+        dungeon_id: u32,
+        abyss_season_id: Option<u32>,
+        run_id: String,
+        duration: DurationMs,
+        stars: u32,
+    },
+    DungeonCoinCollected {
+        dungeon_id: u32,
+    },
+    AbilityPromoted {
+        ability_id: u32,
+        level: u32,
+    },
+    ItemCrafted {
+        profession: u32,
+        recipe_id: u32,
+        item_id: u32,
+        quantity: u32,
+    },
+    QuestClaimed {
+        quest_id: u32,
+    },
+    PlayerLevelReached {
+        level: u32,
+    },
+    ExplorePointRecorded {
+        scene_id: u32,
+        point_key: String,
+    },
+    Talked {
+        id: u32,
+    },
+    SceneChestOpened {
+        scene_id: u32,
+        count: u32,
+    },
+    FloorDropPickedUp {
+        count: u32,
+    },
+    EquipDisassembled {
+        weapon_count: u32,
+        armor_count: u32,
+    },
+    FoodEaten {
+        item_id: u32,
+        quantity: u32,
+    },
+    InteractItemUsed {
+        item_id: u32,
+        quantity: u32,
+    },
+    OutfitWorn,
+    FurniturePlaced,
+    FurnitureHanded,
+    FriendAdded,
+}
