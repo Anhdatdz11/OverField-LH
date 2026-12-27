@@ -64,6 +64,8 @@ None of these steps is enough alone: the number scan missed the map flag rule, a
 
 You can repeat these steps with the `W6.0.0` source and the public history of `of-ps`.
 
+The earlier repositories and their commit history have been kept, but they are not public. If you need them to verify the results for the older versions, please contact the project owner: open an issue that asks for access, and the owner will arrange the rest with you in private.
+
 ## What was done about it
 
 The project owner found this while reviewing the source code and closed the repository for the time being. `W6.0.0` removed the module, wrote the map flag rule again from the game's data and restored the credit. The items above are now read from the game's data, follow the project's own rules, or no longer exist. If you see something that was missed, please open an issue and point to the place. We will check it and replace it.
