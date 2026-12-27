@@ -118,7 +118,6 @@ impl Clock for RequestTime {
 #[derive(Default)]
 pub(super) struct CatchUp {
     pub items: Vec<pb::ItemDetail>,
-    pub new_day: bool,
     pub quests: Vec<u32>,
     pub daily_quests: Vec<pb::Quest>,
     shop_refresh: Vec<u32>,
@@ -168,10 +167,7 @@ pub(super) async fn advance(
     let today = cn_day_number(now);
     let day_changed = today > cn_day_number(previous);
     let week_changed = cn_week_number(now) > cn_week_number(previous);
-    let mut changes = CatchUp {
-        new_day: day_changed,
-        ..Default::default()
-    };
+    let mut changes = CatchUp::default();
     if shop_reset_after(previous, 2) != shop_reset_after(now, 2) {
         changes.shop_refresh = catalog
             .rows("Shop", "info")
@@ -347,6 +343,8 @@ pub(super) async fn advance(
     Ok(changes)
 }
 
+/// Tells the client what a new day or week changed. `GameRefreshNotice` is not part of this: client
+/// 1.1.12.0 answers it only with `Tip_Config_NoSuit_Text`, "the game was updated, log in again".
 pub(super) async fn notify(
     socket: &mut Framed<TcpStream, FrameCodec>,
     sc: &mut u32,
@@ -387,14 +385,6 @@ pub(super) async fn notify(
                 quests,
                 ..Default::default()
             },
-            false,
-        ));
-    }
-    if changes.new_day {
-        frames.push(reply.message(
-            cmd::GAME_REFRESH_NOTICE,
-            ok,
-            &pb::GameRefreshNotice { status: ok },
             false,
         ));
     }

@@ -1030,6 +1030,11 @@ async fn w3_5_dessert_4008_achieve_notice_anniversary_moonstone_emotes_life_and_
     let mut saw_rollover_1720 = false;
     loop {
         let f = client.next().await;
+        assert_ne!(
+            f.msg_id(),
+            cmd::GAME_REFRESH_NOTICE,
+            "a new day must not send the player back to the login screen"
+        );
         if f.msg_id() == cmd::PLAYER_PING_RSP {
             break;
         }

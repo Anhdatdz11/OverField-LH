@@ -10,7 +10,7 @@
 
 [Tiếng Việt](README.md) &nbsp;·&nbsp; **English**
 
-[![Milestone: W6.0.1](https://img.shields.io/badge/Milestone-W6.0.1-238636?style=flat-square)](CHANGELOG.md)
+[![Milestone: W6.0.2](https://img.shields.io/badge/Milestone-W6.0.2-238636?style=flat-square)](CHANGELOG.md)
 [![Rust: 1.98.1](https://img.shields.io/badge/Rust-1.98.1-CE422B?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Edition: 2024](https://img.shields.io/badge/Edition-2024-238636?style=flat-square)](Cargo.toml)
 ![SQLite: v3 schema](https://img.shields.io/badge/SQLite-v3%20schema-2776A8?style=flat-square&logo=sqlite&logoColor=white)
@@ -79,6 +79,10 @@ OverField-LH is a Rust server runtime designed to preserve the local play experi
 </table>
 
 ## Current milestone
+
+**`W6.0.2` · December 28, 2026**
+
+- **Playing past the daily reset** (05:00 in China, 04:00 in Vietnam) no longer shows "Game version updated" and returns you to the login screen.
 
 **`W6.0.1` · December 28, 2026**
 

@@ -4,6 +4,11 @@ All notable changes to OverField-LH-Core are documented in this file.
 
 Versions follow `W<generation>.<update>.<patch>`: the first number changes when the core is renewed, `W6.x.0` is a large update or fix, `W6.x.y` is a hotfix or small patch for it. The leading `W` is required, because the Launcher compares it when it decides which version is newer.
 
+## [W6.0.2] - 2026-12-28
+
+### Fixed
+- **Playing past the daily reset** (05:00 in China, 04:00 in Vietnam) no longer shows "the game was updated, log in again" and returns you to the login screen. The server used a message meant for changed game data to announce the new day. Daily tasks and events still refresh at that time, and shops at their own, midnight in China.
+
 ## [W6.0.1] - 2026-12-28
 
 ### Changed

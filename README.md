@@ -10,7 +10,7 @@
 
 **Tiếng Việt** &nbsp;·&nbsp; [English](README.en.md)
 
-[![Milestone: W6.0.1](https://img.shields.io/badge/Milestone-W6.0.1-238636?style=flat-square)](CHANGELOG.md)
+[![Milestone: W6.0.2](https://img.shields.io/badge/Milestone-W6.0.2-238636?style=flat-square)](CHANGELOG.md)
 [![Rust: 1.98.1](https://img.shields.io/badge/Rust-1.98.1-CE422B?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Edition: 2024](https://img.shields.io/badge/Edition-2024-238636?style=flat-square)](Cargo.toml)
 ![SQLite: v3 schema](https://img.shields.io/badge/SQLite-v3%20schema-2776A8?style=flat-square&logo=sqlite&logoColor=white)
@@ -79,6 +79,10 @@ OverField-LH là một runtime máy chủ viết bằng Rust, hướng đến vi
 </table>
 
 ## Cột mốc hiện tại
+
+**`W6.0.2` · 28/12/2026**
+
+- **Chơi qua giờ sang ngày mới** (4:00 sáng giờ Việt Nam) không còn bị báo "phiên bản đã cập nhật" và đưa về màn hình đăng nhập.
 
 **`W6.0.1` · 28/12/2026**
 
