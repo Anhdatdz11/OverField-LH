@@ -10,7 +10,7 @@
 
 [Tiếng Việt](README.md) &nbsp;·&nbsp; **English**
 
-[![Milestone: W6.0.0](https://img.shields.io/badge/Milestone-W6.0.0-238636?style=flat-square)](CHANGELOG.md)
+[![Milestone: W6.0.1](https://img.shields.io/badge/Milestone-W6.0.1-238636?style=flat-square)](CHANGELOG.md)
 [![Rust: 1.98.1](https://img.shields.io/badge/Rust-1.98.1-CE422B?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Edition: 2024](https://img.shields.io/badge/Edition-2024-238636?style=flat-square)](Cargo.toml)
 ![SQLite: v3 schema](https://img.shields.io/badge/SQLite-v3%20schema-2776A8?style=flat-square&logo=sqlite&logoColor=white)
@@ -79,6 +79,14 @@ OverField-LH is a Rust server runtime designed to preserve the local play experi
 </table>
 
 ## Current milestone
+
+**`W6.0.1` · December 28, 2026**
+
+A small patch for `W6.0.0`:
+
+- **Logging in after more than 10 minutes** starts on the Rota plaza, following the limit in the game's data. Coming back sooner, or after a lost connection, still returns to the same place.
+- **Catching creatures** can now fail. The less health a creature has, the easier it is to catch. The odds depend on the catcher and are this project's own, because the game does not state them.
+- **Dismantling gold gear** returns its top chip in 5% of cases, as the game's data says.
 
 **`W6.0.0` · December 27, 2026**
 

@@ -24,6 +24,33 @@ impl CompanionsLocalRules {
 /// wiki agrees (`REF-0179`). No source has the number; the owner decided 25 on 2026-12-27.
 pub const RIFT_CHANCE_PERCENT: u64 = 25;
 
+/// Chance in basis points that a catcher (`捕捉器`) catches a creature.
+///
+/// What the game says, client 1.1.12: a catch can fail (`Text_Pet_CatchFail`, "抓宠失败"), the
+/// client sends the creature's current and full health with every throw, and the item texts rank
+/// the seven catchers. The first is a prototype "with limited effect", the four seasonal ones "seem
+/// to work better in their season", the Rota one is the standard model, and the quantum one "is
+/// certain to catch" (`必定捕捉灰生物`).
+///
+/// No source has the numbers: the game data has none and the wiki page about pets is empty. The
+/// owner decided them on 2026-12-28 and kept them low on purpose. The chance grows evenly from
+/// full health to almost none. Before W6.0.1 every throw succeeded.
+///
+/// `season` is `HostCivilTime::season_type`. `None` means that the item is not a catcher.
+pub fn catch_chance_bps(catcher: u32, hp: u32, max_hp: u32, season: u8) -> Option<u32> {
+    let (full, weak) = match catcher {
+        200_100_001 => (300, 1_500),
+        200_100_002..=200_100_005 if catcher - 200_100_002 == u32::from(season) => (750, 2_400),
+        200_100_002..=200_100_005 => (450, 1_800),
+        200_100_006 => (900, 2_700),
+        200_100_007 => (10_000, 10_000),
+        _ => return None,
+    };
+    let lost = u64::from(max_hp.saturating_sub(hp));
+    let bonus = u64::from(weak - full) * lost / u64::from(max_hp.max(1));
+    Some(full + u32::try_from(bonus).unwrap_or(0))
+}
+
 const GOLD: u32 = 101;
 const STARSTONE: u32 = 102;
 pub const TICKET: u32 = 104;
@@ -117,6 +144,25 @@ mod tests {
         assert_eq!(explore_item_count(481, 600), 1);
         assert!(explore_finds_ticket(120, 4) && !explore_finds_ticket(120, 5));
         assert!(!explore_finds_ticket(600, 0));
+    }
+
+    #[test]
+    fn catch_chance_follows_the_catcher_health_and_season() {
+        const SPRING: u8 = 0;
+        const WINTER: u8 = 3;
+        let at = |id, hp, season| catch_chance_bps(id, hp, 200, season).unwrap();
+        // Full, half and no health.
+        let line = |id, season| [200, 100, 0].map(|hp| at(id, hp, season));
+        assert_eq!(line(200_100_001, SPRING), [300, 900, 1_500]);
+        assert_eq!(line(200_100_002, SPRING), [750, 1_575, 2_400]);
+        assert_eq!(line(200_100_002, WINTER), [450, 1_125, 1_800]);
+        assert_eq!(line(200_100_005, WINTER), [750, 1_575, 2_400]);
+        assert_eq!(line(200_100_006, SPRING), [900, 1_800, 2_700]);
+        assert_eq!(line(200_100_007, SPRING), [10_000; 3]);
+        // More health than the maximum, or no maximum at all, counts as full health.
+        assert_eq!(at(200_100_001, 900, SPRING), 300);
+        assert_eq!(catch_chance_bps(200_100_001, 0, 0, SPRING), Some(300));
+        assert_eq!(catch_chance_bps(101, 1, 200, SPRING), None);
     }
 
     #[test]

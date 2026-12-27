@@ -204,6 +204,18 @@ pub struct DisassembleDrop {
 
 impl DisassembleDrop {
     /// Number of items this entry yields for one piece of gear, or `None` when the roll misses.
+    /// Every entry rolls on its own.
+    ///
+    /// Source: `weapon_disassemble` in `Weapon.json` and `armor_disassemble` in `Armor.json` of
+    /// client 1.1.12. Each entry has its own `item_rate`. The rates of one group add up to more
+    /// than 100% (1.0, 0.75, 0.25 and 0.05 for gold modules), so they are not shares of one draw.
+    /// The top chips of gold gear (260 `模块驱动IV`, 280 `武装驱动IV`) have 0.05, and the public
+    /// wiki also lists 5% for both.
+    ///
+    /// The project's first reading of these tables was wrong: it ignored `item_rate`, so every
+    /// entry always dropped. W5.2.0 corrected that but kept the two gold chips at 100%, because
+    /// the wiki says they were guaranteed before the update of 28 October. The data of this client
+    /// comes from after that update, so W6.0.1 follows its 5%.
     pub fn roll(self, entropy: u64) -> Option<u32> {
         if entropy % 10_000 >= u64::from(self.rate_bps) {
             return None;
@@ -5195,6 +5207,15 @@ impl Catalog {
         })
     }
 
+    /// How many of a catcher item one throw uses, or `None` when the item is not a catcher.
+    /// Source: `catcher` in `Expression.json`.
+    pub fn catcher_cost(&self, item_id: u32) -> Option<u32> {
+        self.rows("Expression", "catcher")
+            .iter()
+            .find(|row| u32_field(row, "need_item_i_d") == Some(item_id))
+            .and_then(|row| u32_field(row, "need_item_count"))
+    }
+
     pub fn pet_nature_ids(&self) -> Vec<u32> {
         let ids: Vec<u32> = self
             .rows("Pet", "nature")
@@ -7184,7 +7205,19 @@ mod turntable_tests {
 
     #[test]
     #[ignore = "requires pinned CN catalog via LH_TEST_CN_CATALOG"]
-    fn pinned_gold_module_dismantle_entries() {
+    fn pinned_catchers_are_the_seven_with_a_chance() {
+        let path = std::path::PathBuf::from(std::env::var_os("LH_TEST_CN_CATALOG").unwrap());
+        let catalog = Catalog::load_cn_nov25(&path).unwrap();
+        assert_eq!(catalog.rows("Expression", "catcher").len(), 7);
+        for id in 200_100_001..=200_100_007 {
+            assert_eq!(catalog.catcher_cost(id), Some(1));
+        }
+        assert_eq!(catalog.catcher_cost(101), None);
+    }
+
+    #[test]
+    #[ignore = "requires pinned CN catalog via LH_TEST_CN_CATALOG"]
+    fn pinned_gold_gear_dismantle_entries() {
         let path = std::path::PathBuf::from(std::env::var_os("LH_TEST_CN_CATALOG").unwrap());
         let catalog = Catalog::load_cn_nov25(&path).unwrap();
         let chips: Vec<_> = catalog
@@ -7203,6 +7236,21 @@ mod turntable_tests {
             assert_eq!(entry(251), (1, 3, 7_500));
             assert_eq!(entry(252), (1, 1, 2_500));
             assert_eq!(entry(260), (1, 1, 500));
+        }
+        let weapon_chips: Vec<_> = catalog
+            .rows("Weapon", "weapon")
+            .iter()
+            .filter_map(|row| catalog.weapon_disassemble_items(u32_field(row, "i_d")?, 1))
+            .flatten()
+            .filter(|drop| drop.item_id == 280)
+            .collect();
+        assert!(!weapon_chips.is_empty());
+        for chip in weapon_chips {
+            assert_eq!((chip.min, chip.max, chip.rate_bps), (1, 1, 500));
+            let hits = (0..100_000)
+                .filter(|&i| chip.roll(reward_entropy(7, i)).is_some())
+                .count();
+            assert!((4_700..5_300).contains(&hits), "{hits}");
         }
     }
 

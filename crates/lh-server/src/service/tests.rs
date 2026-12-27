@@ -9,6 +9,7 @@ mod cluster2_a10_a15;
 mod gear_repair;
 mod gift_bags_and_codes;
 mod life_level_quests;
+mod long_break_login;
 mod native_sequence;
 mod newcomer_chests;
 mod newcomer_event;

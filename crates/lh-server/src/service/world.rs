@@ -669,6 +669,14 @@ impl WorldContext<'_> {
         })
     }
 
+    /// Puts a login on the plaza. The original server chose a public channel with free places;
+    /// here the first one always has them.
+    pub(super) fn start_at_plaza(player: &mut lh_application::state::Player) {
+        player.scene = GardenChannel::SCENE.0;
+        player.channel_id = GardenChannel::PUBLIC_MIN;
+        player.channel_label = GardenChannel::PUBLIC_MIN;
+    }
+
     async fn garden_access(
         &self,
         label: PlayerLabel,

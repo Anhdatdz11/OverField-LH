@@ -10,7 +10,7 @@
 
 **Tiếng Việt** &nbsp;·&nbsp; [English](README.en.md)
 
-[![Milestone: W6.0.0](https://img.shields.io/badge/Milestone-W6.0.0-238636?style=flat-square)](CHANGELOG.md)
+[![Milestone: W6.0.1](https://img.shields.io/badge/Milestone-W6.0.1-238636?style=flat-square)](CHANGELOG.md)
 [![Rust: 1.98.1](https://img.shields.io/badge/Rust-1.98.1-CE422B?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Edition: 2024](https://img.shields.io/badge/Edition-2024-238636?style=flat-square)](Cargo.toml)
 ![SQLite: v3 schema](https://img.shields.io/badge/SQLite-v3%20schema-2776A8?style=flat-square&logo=sqlite&logoColor=white)
@@ -79,6 +79,14 @@ OverField-LH là một runtime máy chủ viết bằng Rust, hướng đến vi
 </table>
 
 ## Cột mốc hiện tại
+
+**`W6.0.1` · 28/12/2026**
+
+Bản vá nhỏ cho `W6.0.0`:
+
+- **Đăng nhập lại sau hơn 10 phút** sẽ bắt đầu ở quảng trường Rota, theo mốc trong dữ liệu game. Vào lại sớm hơn hoặc rớt mạng thì vẫn ở chỗ cũ.
+- **Bắt thú** nay có thể hụt. Thú càng ít máu càng dễ bắt, tỷ lệ tùy dụng cụ và là luật riêng của dự án vì game không ghi.
+- **Phân giải đồ vàng** cho chip bậc cao nhất với tỷ lệ 5%, theo dữ liệu game.
 
 **`W6.0.0` · 27/12/2026**
 

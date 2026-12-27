@@ -248,6 +248,8 @@ struct SessionProgress {
         lh_application::handlers::life_and_crafting::PreparedFishingCast,
     )>,
     last_home_weather: Option<i32>,
+    /// Decided at login: the last visit was too long ago to go back to the last place.
+    starts_at_plaza: bool,
 }
 
 pub async fn run(
@@ -298,6 +300,7 @@ pub async fn run(
                     offline: false,
                     pending_fishing: None,
                     last_home_weather: None,
+                    starts_at_plaza: false,
                 };
                 #[cfg(test)]
                 if let Some(prefix) = mode.test_namespace {
@@ -346,6 +349,16 @@ pub async fn run(
                             );
                         }
                         world.entity(progress.session_id,&presence.member,pb::SceneActionType::Leave);
+                    }
+                    if let Stage::Active(player) = progress.stage
+                        && mode.catalog().is_ok_and(|catalog| {
+                            catalog
+                                .global_config_u32(lh_application::newcomer::RETURN_LAST_SCENE)
+                                .is_some()
+                        })
+                        && let Err(error) = pool.mark_seen(player, mode.host_millis()).await
+                    {
+                        tracing::warn!(%error, "the end of the session was not saved");
                     }
                     // Release a waiting login only after all old scene effects are finished.
                     if let Err(error)=world.directory.leave(progress.session_id,reconnect).await{
@@ -1053,8 +1066,12 @@ async fn session(
                     }
                     tx.commit().await?;
                 }
+                progress.starts_at_plaza = starts_at_plaza(store, mode, player_id).await?;
                 match store.player(player_id).await {
-                    Ok(player) => {
+                    Ok(mut player) => {
+                        if progress.starts_at_plaza {
+                            WorldContext::start_at_plaza(&mut player);
+                        }
                         store.clear_stale_dungeon_multi_if_idle(player_id).await?;
                         response.server_time_ms = time.client_millis();
                         response.scene_id = player.scene;
@@ -1167,7 +1184,16 @@ async fn session(
                     progress.stage = Stage::Active(player);
                 } else {
                     let catalog = mode.catalog()?;
-                    if let Ok(saved) = store.player(player).await {
+                    if let Ok(mut saved) = store.player(player).await {
+                        if progress.starts_at_plaza {
+                            WorldContext::start_at_plaza(&mut saved);
+                            // Entering the home world empties the adventure bag. The main data
+                            // below already shows the result.
+                            lh_application::handlers::economy_and_inventory::flush_temp_pack_to_inventory(
+                                store, catalog, player,
+                            )
+                            .await?;
+                        }
                         // The main data below already includes what this pays.
                         world::pay_unclaimed_documents(
                             &WorldContext {
@@ -1186,7 +1212,7 @@ async fn session(
                     if let Err(error) = restore_gear(store, catalog, player).await {
                         tracing::warn!(%error, "strengthened gear was not repaired");
                     }
-                    let snapshot = match store.snapshot(player).await {
+                    let mut snapshot = match store.snapshot(player).await {
                         Ok(snapshot) => snapshot,
                         Err(error) => {
                             let code = status(Err::<(), _>(error.into()));
@@ -1202,6 +1228,9 @@ async fn session(
                             continue;
                         }
                     };
+                    if progress.starts_at_plaza {
+                        WorldContext::start_at_plaza(&mut snapshot.player);
+                    }
                     timeline.advance(store, mode, player, &mut time).await?;
                     {
                         use lh_application::ports::{Repository, UnitOfWork};
@@ -1315,7 +1344,12 @@ async fn session(
                     } else {
                         lh_domain::scene::ScenePose::default()
                     };
-                    let pose = spawn.merge(store.scene_pose(player, room.scene_id).await?);
+                    // The saved pose of this scene belongs to the player's own garden.
+                    let pose = if room.is_registry_home() {
+                        spawn
+                    } else {
+                        spawn.merge(store.scene_pose(player, room.scene_id).await?)
+                    };
                     let inventory = store.inventory(player).await?;
                     let owned_stackable_ids: Vec<u32> = inventory
                         .stackables
@@ -2206,6 +2240,31 @@ async fn session(
         .await;
     }
     Ok(())
+}
+
+async fn starts_at_plaza(store: &SqliteStore, mode: &Mode, player: PlayerId) -> Result<bool> {
+    use lh_application::ports::{Repository, UnitOfWork};
+    let Ok(catalog) = mode.catalog() else {
+        return Ok(false);
+    };
+    let Some(last_seen) = store.last_seen_ms(player).await? else {
+        return Ok(false);
+    };
+    let is_new_account = store
+        .load_onboarding(player)
+        .await?
+        .is_some_and(|row| row.origin == lh_application::onboarding::ORIGIN_NEW_DAY0);
+    let mut tx = store.begin().await?;
+    let result = lh_application::newcomer::starts_at_plaza_tx(
+        &mut tx,
+        catalog,
+        player,
+        mode.host_millis().saturating_sub(last_seen),
+        is_new_account,
+    )
+    .await?;
+    tx.rollback().await?;
+    Ok(result)
 }
 
 async fn restore_gear(

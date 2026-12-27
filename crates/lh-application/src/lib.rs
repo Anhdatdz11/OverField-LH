@@ -6,7 +6,6 @@ pub mod archaeology;
 pub mod boot;
 pub mod canonical;
 pub mod character_projection;
-pub mod dismantle;
 pub mod dungeon_chest;
 mod easter_eggs;
 pub mod equipment;

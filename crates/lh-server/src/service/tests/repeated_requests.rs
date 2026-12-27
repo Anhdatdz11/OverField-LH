@@ -280,6 +280,7 @@ async fn activity_and_pet_requests_run_once() {
 
     let capture = pb::PetCaptureReq {
         monster_id: 1001,
+        catcher_id: 200_100_007,
         ..Default::default()
     };
     let id = cmd::PET_CAPTURE_REQ;
@@ -291,6 +292,70 @@ async fn activity_and_pet_requests_run_once() {
     let mut tx = bench.store.begin().await.unwrap();
     assert_eq!(tx.pet_count_tx(PLAYER).await.unwrap(), 1);
     tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_throw_can_miss_and_only_catchers_can_be_thrown() {
+    let bench = Bench::new().await;
+    let throw = |catcher_id, hp| pb::PetCaptureReq {
+        monster_id: 1001,
+        hp,
+        max_hp: 100,
+        catcher_id,
+        catch_area_id: 1,
+    };
+    let id = cmd::PET_CAPTURE_REQ;
+    let pets = async || {
+        let mut tx = bench.store.begin().await.unwrap();
+        let count = tx.pet_count_tx(PLAYER).await.unwrap();
+        tx.rollback().await.unwrap();
+        count
+    };
+
+    // Nothing, gold and an unknown item are refused and cost nothing.
+    let gold = bench.balance(101).await;
+    for other in [0, 101, 999] {
+        let out = bench
+            .run(CompanionsAndDispatch, id, "other", &throw(other, 1))
+            .await;
+        let rsp = reply!(PetCaptureRsp, out);
+        assert_eq!(rsp.status, pb::StatusCode::BadReq as i32);
+        assert!(!rsp.success && out.notices.is_empty());
+    }
+    assert_eq!((bench.balance(101).await, pets().await), (gold, 0));
+
+    // The first catcher reaches at most 15%, so most of 60 throws miss. Each one is used up.
+    let (mut caught, mut missed) = (0, None);
+    for n in 0..60 {
+        let key = format!("throw-{n}");
+        let out = bench
+            .run(CompanionsAndDispatch, id, &key, &throw(200_100_001, 0))
+            .await;
+        let rsp = reply!(PetCaptureRsp, out);
+        assert_eq!(
+            (rsp.status, rsp.items.len()),
+            (OK, usize::from(rsp.success))
+        );
+        assert_eq!(out.notices.len(), 1);
+        if rsp.success {
+            caught += 1;
+        } else {
+            missed = Some((key, out));
+        }
+    }
+    assert!((1..30).contains(&caught), "{caught} of 60");
+    assert_eq!(
+        (bench.balance(200_100_001).await, pets().await),
+        (0, caught)
+    );
+
+    // A miss that is delivered twice stays the same miss.
+    let (key, first) = missed.unwrap();
+    let again = bench
+        .run(CompanionsAndDispatch, id, &key, &throw(200_100_001, 0))
+        .await;
+    assert_repeated(&first, &again);
+    assert_eq!(pets().await, caught);
 }
 
 #[tokio::test]

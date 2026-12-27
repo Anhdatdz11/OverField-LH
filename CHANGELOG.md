@@ -4,6 +4,28 @@ All notable changes to OverField-LH-Core are documented in this file.
 
 Versions follow `W<generation>.<update>.<patch>`: the first number changes when the core is renewed, `W6.x.0` is a large update or fix, `W6.x.y` is a hotfix or small patch for it. The leading `W` is required, because the Launcher compares it when it decides which version is newer.
 
+## [W6.0.1] - 2026-12-28
+
+### Changed
+- **Logging in after a long break** starts on the Rota plaza, at the same point as "Leave stuck", whichever world you left from. The game's own data sets the limit to ten minutes. A shorter break, or a lost connection, still returns to the last place. New accounts stay where they were until they can switch channels.
+- **Dismantling gold gear** returns its top chip in 5% of cases, as the game's data says. The first versions misread that table and always gave every material. W5.2.0 corrected the others but kept this chip at 100%, following the time before 28 October, while the data of this client is from after that date.
+- **Catching creatures** can now fail. Before, every throw succeeded. The chance grows as the creature loses health and depends on the catcher; the quantum one always works, as its text in the game says, and a seasonal one works better in its season. A missed throw uses up the catcher. The game does not state these odds, so they are the project's own, and they are low.
+
+| Catcher | Full health | Almost defeated |
+|---|---|---|
+| Prototype | 3% | 15% |
+| Seasonal, other seasons | 4.5% | 18% |
+| Seasonal, its own season | 7.5% | 24% |
+| Rota standard | 9% | 27% |
+| Quantum | 100% | 100% |
+
+### Fixed
+- **Catching creatures** accepts only catchers. A wrong request could use up another item or catch a creature for free.
+
+### Known limitations
+- Visits to the plaza are not saved as the last place, as before. Logging in again within ten minutes returns to the last world or your own channel.
+- Some battle pass tasks and achievements do not count yet, among them spending vitality, praying, and exploration and Abyss stars in the battle pass. They are planned for `W6.1.0`.
+
 ## [W6.0.0] - 2026-12-27
 
 A renewed core. The `W5.x.x` versions brought the game back to a playable state; this one writes many of their rules again from the game's own data and fixes what came to light on the way. Credits are in [NOTICE.md](NOTICE.md). Existing saves keep everything they own, and there is no new save migration.

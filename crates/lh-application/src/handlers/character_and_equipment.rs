@@ -1942,9 +1942,7 @@ where
                         for drop in mats {
                             let entropy = lh_catalog::reward_entropy(seed, rolls);
                             rolls += 1;
-                            if let Some(count) =
-                                crate::dismantle::disassemble_drop(drop).roll(entropy)
-                            {
+                            if let Some(count) = drop.roll(entropy) {
                                 *reward_map.entry(drop.item_id).or_default() += count;
                             }
                         }
@@ -1968,9 +1966,7 @@ where
                         for drop in mats {
                             let entropy = lh_catalog::reward_entropy(seed, rolls);
                             rolls += 1;
-                            if let Some(count) =
-                                crate::dismantle::disassemble_drop(drop).roll(entropy)
-                            {
+                            if let Some(count) = drop.roll(entropy) {
                                 *reward_map.entry(drop.item_id).or_default() += count;
                             }
                         }

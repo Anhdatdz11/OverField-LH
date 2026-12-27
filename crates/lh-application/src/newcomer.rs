@@ -22,6 +22,8 @@ use serde_json::Value;
 
 /// `瓶中小径`, the scene `Player_Initial_Scenario_ID` names.
 pub const GUIDE_SCENE_ID: u32 = 100;
+/// Seconds away after which a login no longer returns to the last scene.
+pub const RETURN_LAST_SCENE: &str = "ReturnLastSceneDuration";
 
 /// `日常事件`. The last prologue quest pays it.
 const UNLOCK_EVENTS: u32 = 100_000_031;
@@ -175,6 +177,39 @@ async fn quest_finished_tx(
         .get_quest(player, quest)
         .await?
         .is_some_and(|row| row.complete_count > 0))
+}
+
+/// Whether a login starts at the default point of the Rota plaza instead of the last place.
+///
+/// Source: `GlobalConfig.ReturnLastSceneDuration` = 600 seconds, and the project owner, who saw it
+/// on the original server (2026-12-28): after about ten minutes away, every login began at the
+/// plaza's "leave stuck" point, whichever world the player had left from.
+/// A new account needs `GlobalConfig.ChannelQuestUnlock` first, because without it the player could
+/// not switch from the plaza back to their own channel, where the prologue goes on.
+pub async fn starts_at_plaza_tx(
+    tx: &mut impl ProgressionRepository,
+    catalog: &Catalog,
+    player: PlayerId,
+    away_ms: i64,
+    is_new_account: bool,
+) -> Result<bool, StoreError> {
+    let Some(limit) = catalog.global_config_u32(RETURN_LAST_SCENE) else {
+        return Ok(false);
+    };
+    if away_ms <= i64::from(limit) * 1_000
+        || catalog
+            .public_scene_spawn(lh_domain::GardenChannel::SCENE.0)
+            .is_none()
+    {
+        return Ok(false);
+    }
+    if !is_new_account {
+        return Ok(true);
+    }
+    match catalog.global_config_u32("ChannelQuestUnlock") {
+        Some(quest) => quest_finished_tx(tx, player, quest).await,
+        None => Ok(false),
+    }
 }
 
 /// Imported saves always have daily tasks. New accounts get them with the prologue, and accounts

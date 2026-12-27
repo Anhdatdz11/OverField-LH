@@ -698,7 +698,13 @@ pub(super) fn batch6_catalog(root: &Path) -> VerifiedCatalog {
     );
     add(
         "data/Expression.json",
-        json!({"expression": {"datas": [{"i_d": 20_001}]}}),
+        json!({
+            "expression": {"datas": [{"i_d": 20_001}]},
+            "catcher": {"datas": [
+                {"i_d": 120_000, "need_item_i_d": 200_100_001, "need_item_count": 1},
+                {"i_d": 120_006, "need_item_i_d": 200_100_007, "need_item_count": 1}
+            ]}
+        }),
     );
     add(
         "data/MusicNote.json",
@@ -832,6 +838,8 @@ async fn seed_batch6(store: &SqliteStore, retained_appearance: bool) {
         (117, 100),
         (601, 20),
         (6044, 5),
+        (200_100_001, 60),
+        (200_100_007, 3),
     ] {
         stackables.push(json!({"item_id": item_id, "bag_tab": 1, "count": count}));
     }
@@ -2316,13 +2324,15 @@ async fn batch6_events_companions_mail_world_extras_and_28_online_rejections() {
             monster_id: 1001,
             hp: 10,
             max_hp: 50,
-            catcher_id: 0,
+            catcher_id: 200_100_007,
             catch_area_id: 1,
         },
     )
     .await;
     assert_eq!((pet_cap.status, pet_cap.success), (OK, true));
-    assert_eq!(client.pack_notice().await.items, pet_cap.items);
+    // The notice also carries the catcher that was used.
+    let notice = client.pack_notice().await.items;
+    assert_eq!((notice.len(), &notice[1..]), (2, &pet_cap.items[..]));
     assert!(matches!(pet_cap.items[0].main_item.as_ref().unwrap().item,
         Some(pb::item_info::Item::Pet(ref pet)) if pet.instance_id > 0));
     let pet_list: pb::GetPetRsp = send_expect(
@@ -6611,7 +6621,7 @@ async fn w3b_f25_f26_explore_ms_interval_and_pet_active_projection_g4() {
                 monster_id: 1001,
                 hp: 10,
                 max_hp: 50,
-                catcher_id: 0,
+                catcher_id: 200_100_007,
                 catch_area_id: 1,
             },
         )

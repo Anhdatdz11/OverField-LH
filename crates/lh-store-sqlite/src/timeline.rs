@@ -2,6 +2,36 @@ use crate::{SqliteRepository, SqliteStore, backend};
 use lh_application::ports::StoreError;
 use lh_types::PlayerId;
 
+const LAST_SEEN_KEY: &str = "lh:last_seen_ms";
+
+impl SqliteStore {
+    /// When the player was last online, if this server has seen them before. The timeline is only
+    /// written while the player acts, so the end of the session is kept on its own.
+    pub async fn last_seen_ms(&self, player: PlayerId) -> Result<Option<i64>, StoreError> {
+        sqlx::query_scalar(
+            "SELECT MAX(ms) FROM (
+                SELECT observed_ms AS ms FROM player_timeline WHERE player_id = ?1
+                UNION ALL
+                SELECT CAST(value AS INTEGER) FROM player_archive_kv
+                WHERE player_id = ?1 AND key = ?2)",
+        )
+        .bind(player.0)
+        .bind(LAST_SEEN_KEY)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(backend)
+    }
+
+    pub async fn mark_seen(&self, player: PlayerId, now_ms: i64) -> Result<(), StoreError> {
+        use lh_application::handlers::world_and_scene::SceneRepository;
+        use lh_application::ports::{Repository, UnitOfWork};
+        let mut tx = self.begin().await?;
+        tx.set_archive(player, LAST_SEEN_KEY, &now_ms.to_string(), now_ms)
+            .await?;
+        tx.commit().await
+    }
+}
+
 impl SqliteRepository {
     pub async fn timeline_checkpoint(
         &mut self,

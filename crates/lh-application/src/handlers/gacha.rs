@@ -1137,6 +1137,9 @@ where
         let mut pity = load_pity(&mut tx, ctx.player, pity_key).await?;
         let mut state = tx.load_banner_state(ctx.player, req.gacha_id).await?;
         let mut onboarding_to_advance = None;
+        // The tutorial wish always gives Shi (102001). Source: `Gacha_QuestUnlock` ties the wish to
+        // quest 100013, whose closing dialogue (`Dialog100013_End_0`) is Shi introducing herself.
+        // The project owner, who played on the original server, confirmed it on 2026-12-27.
         let mut tutorial_forced_shi = false;
         if let Some((unlock_quest_id, unlock_banner_id)) = ctx.catalog.gacha_quest_unlock()
             && let Some(mut onboarding) = tx.load_onboarding(ctx.player).await?

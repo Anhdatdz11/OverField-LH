@@ -17,11 +17,12 @@ use lh_catalog::Catalog;
 use lh_domain::{
     DomainError,
     companions::{
-        CompanionsLocalRules, RIFT_CHANCE_PERCENT, TICKET, explore_finds_ticket,
+        CompanionsLocalRules, RIFT_CHANCE_PERCENT, TICKET, catch_chance_bps, explore_finds_ticket,
         explore_item_count, interval_rewards, rift_of_difficulty,
     },
     garden_activity::validate_pet_name,
     settlement::{CostTrigger, Delivery, RewardSource, SettlementPlan},
+    world_clock::HostCivilTime,
 };
 use lh_proto::{commands as cmd, pb};
 use lh_types::{MsgId, PlayerId};
@@ -1281,6 +1282,19 @@ where
         ],
         None => (0..6).map(|attr| (attr, 50)).collect(),
     };
+    let now_ms = ctx.clock.unix_millis();
+    let season = HostCivilTime::from_unix_millis(now_ms, HostCivilTime::CN_OFFSET_SECS).season_type;
+    // The price is `None` for anything that is not a catcher, so nothing else can be spent here.
+    let throw = ctx
+        .catalog
+        .catcher_cost(req.catcher_id)
+        .zip(catch_chance_bps(req.catcher_id, req.hp, req.max_hp, season));
+    let entropy = ctx
+        .request_key
+        .bytes()
+        .fold(seed ^ now_ms as u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
     let (size, weight) = CompanionsLocalRules::PET_DEFAULT_SIZE_WEIGHT_V1;
     let bag_cap = u32::try_from(ctx.catalog.pet_bag_capacity()).unwrap_or(u32::MAX);
     let payload = req.encode_to_vec();
@@ -1301,8 +1315,18 @@ where
         if tx.pet_count_tx(ctx.player).await? >= bag_cap {
             return Err(DomainError::LimitReached.into());
         }
-        if req.catcher_id != 0 {
-            debits.spend(&mut tx, ctx.player, req.catcher_id, 1).await?;
+        let (cost, chance_bps) = throw.ok_or(DomainError::InvalidInput)?;
+        debits
+            .spend(&mut tx, ctx.player, req.catcher_id, cost.into())
+            .await?;
+        if lh_catalog::reward_entropy(entropy, 0) % 10_000 >= u64::from(chance_bps) {
+            let missed = pb::PetCaptureRsp {
+                status: OK,
+                success: false,
+                items: Vec::new(),
+            };
+            let rsp = record(&mut tx, ctx.player, ctx.request_key, missed).await?;
+            return Ok((rsp, true));
         }
         let mut pet = PetRow {
             instance_id: 0,
@@ -1343,9 +1367,9 @@ where
     }
     .await;
     match finish(tx, res).await {
-        Ok((rsp, captured_now)) => {
+        Ok((rsp, first_delivery)) => {
             let mut out = reply_bytes(cmd::PET_CAPTURE_RSP, OK, rsp.encode_to_vec());
-            if captured_now {
+            if first_delivery {
                 let mut items = debits.details(ctx.catalog);
                 items.extend(rsp.items);
                 push_pack_notice(&mut out, items, false);
