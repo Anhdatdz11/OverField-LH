@@ -1,0 +1,24 @@
+[advisories]
+version = 2
+db-path = ".m0-work/cargo/deny-advisories"
+
+[licenses]
+version = 2
+# The exhaustive allowlist rejects AGPL, GPL, LGPL, MPL, CC-BY-SA and other copyleft.
+allow = [
+    "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC",
+    "Unicode-3.0", "Zlib", "CDLA-Permissive-2.0",
+]
+
+[licenses.private]
+# These first-party workspace crates are publish = false.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-workspace = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

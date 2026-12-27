@@ -1,0 +1,13 @@
+# Keep verified source fingerprints and frozen evidence independent of checkout EOL conversion.
+/Cargo.toml -text
+/Cargo.lock -text
+/rust-toolchain.toml -text
+/crates/** -text
+/proto/** -text
+/docs/benchmarks/m0-* -text
+/docs/benchmarks/m1-core-stage*-receipt.md -text
+/docs/benchmarks/devonly-remote-init-receipt.md -text
+/docs/benchmarks/full-play-batch1-receipt.md -text
+/docs/specs/01-wire-framing-v1.1.md -text
+/docs/specs/02-m1-boot-and-session*.md -text
+/docs/specs/m1-contract-handoff-v1*.md -text
