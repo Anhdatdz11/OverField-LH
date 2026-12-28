@@ -2,6 +2,7 @@
 // A dropped `MutationEffect` means a repeated request runs twice.
 #![deny(clippy::let_underscore_must_use)]
 
+pub mod abyss_rank;
 pub mod archaeology;
 pub mod boot;
 pub mod canonical;
@@ -20,6 +21,7 @@ pub mod progress_engine;
 pub mod settlement;
 pub mod starter;
 pub mod state;
+pub mod treasure_maps;
 
 #[cfg(test)]
 mod tests;

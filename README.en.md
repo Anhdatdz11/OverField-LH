@@ -89,6 +89,8 @@ Opens parts of the game that could not be played and counts the tasks that never
 - **Transformation and hide-and-seek potions** can be used.
 - **Many tasks, achievements and battle pass entries** that never moved count now.
 
+**In preview:** [`W6.2.0 Preview`](https://github.com/Anhdatdz11/OverField-LH/releases/tag/W6.2.0-preview) brings treasure maps, the Abyss ranking and dice games. It has not been fully played in the real game yet.
+
 > [!IMPORTANT]
 > The project is still in beta and does not fully match the original server. Some achievement groups and friend features are still missing.
 

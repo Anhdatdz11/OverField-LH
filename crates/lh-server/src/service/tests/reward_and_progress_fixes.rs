@@ -51,6 +51,10 @@ impl TestClock {
         }
     }
 
+    pub(super) fn advance(&self, secs: i64) {
+        self.unix_ms.fetch_add(secs * 1_000, Ordering::SeqCst);
+    }
+
     pub(super) fn pass(&self, millis: u32) {
         self.unix_ms.fetch_add(millis.into(), Ordering::SeqCst);
         self.tick_ms.fetch_add(millis.into(), Ordering::SeqCst);
@@ -1433,8 +1437,9 @@ async fn cn_round2_daily_regular_resets_condition_each_day() {
     use lh_application::handlers::events_and_activities::collect_activity_achieves_tx;
     use lh_domain::progress_fact::ProgressEvent;
 
-    let day1_sec = lh_catalog::parse_cn_datetime("2026-03-27 12:00:00").unwrap();
-    let day2_sec = lh_catalog::parse_cn_datetime("2026-03-28 12:00:00").unwrap();
+    let day1_sec = lh_catalog::parse_cn_datetime("2026-03-26 12:00:00").unwrap();
+    // Monster 1204 comes back after the sixteen of the list.
+    let day2_sec = lh_catalog::parse_cn_datetime("2026-04-11 12:00:00").unwrap();
     let rig = Rig::new(load_cn_catalog(), day1_sec * 1_000, 600).await;
     let item102_0 = rig.balance(102).await;
 
@@ -1558,7 +1563,7 @@ async fn cn_round2_daily_regular_resets_condition_each_day() {
         .await;
     assert_eq!(c2_dq_ok.reply.status, OK);
 
-    // Day 2 for 260326130 (2026-03-28 after 05:00 UTC+8 rollover): count is 0 and claiming before redoing kill is rejected!
+    // Day 2 for 260326130 (2026-04-11 after 05:00 UTC+8 rollover): count is 0 and claiming before redoing kill is rejected!
     rig.clock.unix_ms.store(day2_sec * 1_000, Ordering::SeqCst);
     let mut tx = rig.store.begin().await.unwrap();
     let day2_list =
@@ -1840,25 +1845,25 @@ async fn cn_round3_boot_and_live_activity_notices_and_gift_login_days() {
     .await;
     assert_eq!(find_ach(&growth_delta.achieves, 80100101), None);
 
-    // 3. Daily regular 260326130 / 80509101 (pool_type=4): kill -> claim -> kill again omits 1720
-    //    while counter still increments; same-day relogin omits 80509101; Day 3 sends 0!
+    // 3. Daily regular 260326130 / 80509103 (pool_type=4): kill -> claim -> kill again omits 1720
+    //    while counter still increments; same-day relogin omits 80509103; Day 3 sends 0!
     let k1 = emit_consume(
         "r3-kill-1",
         ProgressEvent::MonsterKilled {
             scene_id: 1,
             dungeon_id: None,
-            monster_id: 1204,
+            monster_id: 1009,
         },
     )
     .await;
-    assert_eq!(find_ach(&k1.achieves, 80509101), Some(1));
+    assert_eq!(find_ach(&k1.achieves, 80509103), Some(1));
     let reg_rsp: pb::ActivityRegularRewardRsp = send_rpc_drain(
         &mut client,
         cmd::ACTIVITY_REGULAR_REWARD_REQ,
         cmd::ACTIVITY_REGULAR_REWARD_RSP,
         &pb::ActivityRegularRewardReq {
             activity_id: 260326130,
-            param: 80509101,
+            param: 80509103,
             pool_type: 4,
         },
     )
@@ -1870,11 +1875,11 @@ async fn cn_round3_boot_and_live_activity_notices_and_gift_login_days() {
         ProgressEvent::MonsterKilled {
             scene_id: 1,
             dungeon_id: None,
-            monster_id: 1204,
+            monster_id: 1009,
         },
     )
     .await;
-    assert_eq!(find_ach(&k2.achieves, 80509101), None);
+    assert_eq!(find_ach(&k2.achieves, 80509103), None);
     let mut tx = store.begin().await.unwrap();
     let today_count = tx
         .bp_progress(
@@ -1882,27 +1887,27 @@ async fn cn_round3_boot_and_live_activity_notices_and_gift_login_days() {
             lh_application::progress_engine::daily_regular_scope(
                 lh_domain::economy::cn_day_number(day2_sec),
             ),
-            80509101,
+            80509103,
         )
         .await
         .unwrap();
     tx.rollback().await.unwrap();
     assert_eq!(today_count, 2);
 
-    // Reconnect on same day (Day 2): 1720 omits claimed 80100305, 80100101, and 80509101.
+    // Reconnect on same day (Day 2): 1720 omits claimed 80100305, 80100101, and 80509103.
     drop(client);
     let (mut client2, ..) = boot_client(addr).await;
     let (boot2_ach, _) = collect_boot_notices(&mut client2).await;
     assert_eq!(find_ach(&boot2_ach, 80100305), None);
     assert_eq!(find_ach(&boot2_ach, 80100101), None);
-    assert_eq!(find_ach(&boot2_ach, 80509101), None);
+    assert_eq!(find_ach(&boot2_ach, 80509103), None);
 
-    // Advance to Day 3 (after 05:00 UTC+8 rollover): reconnect sends 80509101 with count=0!
+    // Advance to Day 3 (after 05:00 UTC+8 rollover): reconnect sends 80509103 with count=0!
     drop(client2);
     clock.unix_ms.store(day3_sec * 1_000, Ordering::SeqCst);
     let (mut client3, ..) = boot_client(addr).await;
     let (boot3_ach, boot3_gift) = collect_boot_notices(&mut client3).await;
-    assert_eq!(find_ach(&boot3_ach, 80509101), Some(0));
+    assert_eq!(find_ach(&boot3_ach, 80509103), Some(0));
     assert_eq!(find_ach(&boot3_ach, 80100305), None);
     let gift_day3 = boot3_gift
         .iter()
@@ -2192,15 +2197,15 @@ async fn cn_r4_03_spending_items_preserves_cond2_get_item_eligibility() {
     use lh_domain::progress_fact::ProgressEvent;
     use lh_types::UidTier;
 
-    // 2026-03-27: ActivityRegular 260326130 is open and grants 30x item 102 (Starstone) for 80509101.
-    let mar27_ms = lh_catalog::parse_cn_datetime("2026-03-27 12:00:00").unwrap() * 1_000;
-    let clock = TestClock::new(mar27_ms, 803);
+    // 2026-03-26: ActivityRegular 260326130 is open and grants 30x item 102 (Starstone) for 80509101.
+    let mar26_ms = lh_catalog::parse_cn_datetime("2026-03-26 12:00:00").unwrap() * 1_000;
+    let clock = TestClock::new(mar26_ms, 803);
     let dir = tempfile::tempdir().unwrap();
     let store = SqliteStore::open(&dir.path().join("r4_03.sqlite3"), 4)
         .await
         .unwrap();
     let catalog = load_cn_catalog();
-    let utc = "2026-03-27T04:00:00Z".to_owned();
+    let utc = "2026-03-26T04:00:00Z".to_owned();
     store
         .set_metadata(catalog.0.manifest_sha256(), "none", &utc)
         .await

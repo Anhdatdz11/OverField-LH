@@ -524,6 +524,7 @@ async fn w3_3_p0_2_blessing_tree_cutover_independent_and_boot_reconnect_resync()
             counters: fixture::RequestCounters::default(),
             response_sequence: 0,
             posters: Vec::new(),
+            pet_limit: 0,
         };
         let _: pb::VerifyLoginTokenRsp = c
             .rpc(

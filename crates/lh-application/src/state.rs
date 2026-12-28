@@ -390,6 +390,7 @@ pub struct MainDataExtras {
     /// Furniture placed in the garden or in hand, by item. The bag rows do not include it.
     pub furniture_in_use: BTreeMap<u32, i64>,
     pub onboarding_origin: Option<String>,
+    pub treasure_maps: Vec<crate::treasure_maps::TreasureMap>,
 }
 
 #[derive(Clone, Debug)]

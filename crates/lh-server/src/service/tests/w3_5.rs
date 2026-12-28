@@ -410,6 +410,7 @@ async fn w3_5_ferris_seat_dungeon_side_chest_and_seed_8150155_isolation() {
         counters: fixture::RequestCounters::default(),
         response_sequence: 0,
         posters: Vec::new(),
+        pet_limit: 0,
     };
     let verified: pb::VerifyLoginTokenRsp = client
         .rpc(

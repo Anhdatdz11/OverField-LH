@@ -402,7 +402,8 @@ where
             cmd::THROW_DICE_REQ => {
                 let req = pb::ThrowDiceReq::decode(frame.payload)
                     .map_err(|_| StoreError::InvalidSceneRequest)?;
-                let pips = req.pips.clamp(1, 6);
+                // 0 means that a die which lay still is moving again.
+                let pips = req.pips.min(6);
                 let mut out = reply_bytes(
                     cmd::THROW_DICE_RSP,
                     OK,

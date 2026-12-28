@@ -4,7 +4,7 @@ use lh_domain::{GardenChannel, Placement};
 use lh_types::{FurnitureInstanceId, ItemTemplateId, OWNER_LABEL, WorldLevelWire};
 use std::{fs, path::PathBuf};
 
-const EXPECTED_SCHEMA_VERSION: i64 = 35;
+const EXPECTED_SCHEMA_VERSION: i64 = 36;
 
 struct Sandbox(PathBuf);
 

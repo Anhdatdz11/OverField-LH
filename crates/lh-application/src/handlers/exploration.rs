@@ -5,8 +5,8 @@ use crate::{
     handlers::{
         economy_and_inventory::TempPackEntry,
         item_ops::{
-            BAD_REQ, BatchInventoryRepository, GrantOutcome, OK, gear_to_item_info, grant_items,
-            map_status, push_grant_notices, stack_tag,
+            BAD_REQ, BatchInventoryRepository, GrantOutcome, ITEM_GAME_COIN, OK, gear_to_item_info,
+            grant_items, map_status, push_grant_notices, spend_stackable, stack_tag,
         },
     },
     ports::{
@@ -631,12 +631,13 @@ pub trait ExplorationRepository:
         now: i64,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
 
+    /// Returns how many the player has gathered so far, these included.
     fn increment_gather_life_achieve(
         &mut self,
         player: PlayerId,
         item_id: u32,
         delta: u32,
-    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+    ) -> impl Future<Output = Result<u32, StoreError>> + Send;
 
     fn load_normal_chest_daily_opens(
         &mut self,
@@ -1168,8 +1169,14 @@ where
             Ok(HandlerOutput::reply(OutboundCommand::message(
                 cmd::CHALLENGE_STATE_UPDATE_RSP,
                 code,
+                // With the id the client ends the challenge on its side and opens the others again
+                // (`ChallengeSystem.OnChallengeUpdate`). It reads nothing else after an error.
                 &pb::ChallengeStateUpdateRsp {
                     status: code,
+                    challenge_data: Some(pb::ChallengeData {
+                        challenge_id: req.challenge_id,
+                        ..Default::default()
+                    }),
                     ..Default::default()
                 },
             )))
@@ -1731,6 +1738,17 @@ async fn load_world_chest(
     Ok((row, key))
 }
 
+/// The client hides a chest it cannot open only when it hears that the chest is gone
+/// (`TreasureEntity.OnOpenTreasureBoxCallBack`).
+pub(crate) fn chest_open_status(error: &ServiceError) -> i32 {
+    match error {
+        ServiceError::Domain(DomainError::AlreadyClaimed) => {
+            pb::StatusCode::TreasureBoxNotExist as i32
+        }
+        error => map_status(error),
+    }
+}
+
 async fn world_chest_open<S: UnitOfWork>(
     ctx: &CommandContext<'_, S>,
     req: pb::TreasureBoxOpenReq,
@@ -1767,8 +1785,9 @@ where
                 tx.upsert_treasure_box(ctx.player, &row).await?;
             }
             WorldChestPhase::Opened | WorldChestPhase::PartiallyCollected => (),
-            WorldChestPhase::Collected => return Err(DomainError::AlreadyClaimed.into()),
-            WorldChestPhase::Expired => return Err(DomainError::NotEligible.into()),
+            WorldChestPhase::Collected | WorldChestPhase::Expired => {
+                return Err(DomainError::AlreadyClaimed.into());
+            }
         }
         let ns = crate::dungeon_chest::session_key(ctx.request_key)?;
         tx.remember_chest_view(
@@ -1798,7 +1817,7 @@ where
     let rsp = finish(tx, res)
         .await
         .unwrap_or_else(|err| pb::TreasureBoxOpenRsp {
-            status: map_status(&err),
+            status: chest_open_status(&err),
             ..Default::default()
         });
     Ok(HandlerOutput::reply(OutboundCommand::message(
@@ -2236,7 +2255,7 @@ where
             Ok(out)
         }
         Err(e) => {
-            let code = map_status(&e);
+            let code = chest_open_status(&e);
             Ok(HandlerOutput::reply(OutboundCommand::message(
                 cmd::TREASURE_BOX_OPEN_RSP,
                 code,
@@ -2455,21 +2474,20 @@ where
             .floor_drop(ctx.player, &run_id, req.drop_item_index)
             .await?
             .ok_or(DomainError::NotEligible)?;
+        // After each single pick the client moves the items behind it one place forward
+        // (`DropItemModel.ReceivePickItemMsg`), so the next index counts only what is left.
+        slots.retain(Option::is_some);
+        if slots.is_empty() {
+            return Err(DomainError::AlreadyClaimed.into());
+        }
         let items: Vec<PendingChestItem> = if req.pick_index == -1 {
-            let collected: Vec<PendingChestItem> =
-                slots.iter_mut().filter_map(Option::take).collect();
-            if collected.is_empty() {
-                return Err(DomainError::AlreadyClaimed.into());
-            }
-            collected
+            std::mem::take(&mut slots).into_iter().flatten().collect()
         } else {
             let slot = usize::try_from(req.pick_index).map_err(|_| DomainError::InvalidInput)?;
-            let item = slots
-                .get_mut(slot)
-                .ok_or(DomainError::InvalidInput)?
-                .take()
-                .ok_or(DomainError::AlreadyClaimed)?;
-            vec![item]
+            if slot >= slots.len() {
+                return Err(DomainError::InvalidInput.into());
+            }
+            slots.remove(slot).into_iter().collect()
         };
         let picked_count = u32::try_from(items.len()).unwrap_or(1);
         let grant = crate::settlement::settle_in_tx(
@@ -2531,6 +2549,14 @@ where
             )))
         }
     }
+}
+
+/// The client takes level 1 as "new to the handbook": it shows the item in a reward window and the
+/// character comments on it (`ItemLevelSystem.OnUpdateItemLevel`). Zero shows nothing. Every item
+/// of `ItemLevel` is a gathering item. Levels 2 and 3 have only a voice line, and nothing in the
+/// game data says how much they take, so they are not sent.
+fn gather_item_level(first_time: Option<bool>) -> u32 {
+    u32::from(first_time == Some(true))
 }
 
 /// Gathering in the world costs no energy, although `life_gather_item` lists one of item 11 for
@@ -2598,6 +2624,7 @@ where
                 reward,
                 GrantOutcome::default(),
                 Default::default(),
+                0,
             ));
         }
         lim.used_count = validate_gather_limit(lim.used_count, reward.cap)?;
@@ -2612,12 +2639,16 @@ where
         lim.last_recover_at = now_secs;
         tx.save_gather_limit(ctx.player, &lim).await?;
         let grant = grant_items(&mut tx, ctx.catalog, ctx.player, &reward.items).await?;
+        let mut first_time = None;
         for &(item_id, count) in &reward.items {
             if item_id != 0 && count > 0 && ctx.catalog.life_book_item(6, item_id) {
-                tx.increment_gather_life_achieve(ctx.player, item_id, count)
+                let total = tx
+                    .increment_gather_life_achieve(ctx.player, item_id, count)
                     .await?;
+                first_time = Some(first_time.unwrap_or(true) && total == count);
             }
         }
+        let item_level = gather_item_level(first_time);
         let progress = crate::progress_engine::consume(
             &mut tx,
             ctx,
@@ -2635,11 +2666,12 @@ where
             reward,
             grant,
             progress,
+            item_level,
         ))
     }
     .await;
     match finish(tx, res).await {
-        Ok((scene_id, used, reward, grant, progress)) => {
+        Ok((scene_id, used, reward, grant, progress, item_level)) => {
             let limit_wire = gather_usage_wire(reward.kind, used);
             let mut out = HandlerOutput::reply(OutboundCommand::message(
                 cmd::GATHER_RSP,
@@ -2656,7 +2688,7 @@ where
                         scene_id,
                         gather_limits: vec![limit_wire],
                     }),
-                    item_level: 1,
+                    item_level,
                 },
             ));
             push_grant_notices(&mut out, &grant);
@@ -3535,10 +3567,13 @@ where
                 .ok_or(DomainError::AlreadyClaimed)?;
             return Ok((rsp, GrantOutcome::default(), Default::default(), true));
         }
-        // Validate strict Treasure domain: never look up `req.treasure_id` in Shovel.
-        if ctx.catalog.treasure_row(req.treasure_id).is_none() {
-            return Err(StoreError::MissingConfig.into());
-        }
+        // The client names the map by its own number (`GatheringSystem.ReqTreasureDig`).
+        let map = tx
+            .treasure_maps(ctx.player)
+            .await?
+            .into_iter()
+            .find(|map| map.instance_id == req.treasure_id)
+            .ok_or(DomainError::InsufficientItems)?;
         let shovels = ctx.catalog.shovels();
         let mut owned_shovel: Option<lh_catalog::ShovelTemplate> = None;
         for shovel in shovels {
@@ -3574,42 +3609,47 @@ where
             .await?;
         let seed = treasure_dig_seed(ctx.player, ctx.request_key, req.treasure_id, shovel.id, now);
         let success = evaluate_treasure_dig_v1(shovel.success_rate, seed);
-        let (grant, progress) = if success {
-            let grant = settle_in_tx(
-                &mut tx,
-                ctx.catalog,
-                ctx.player,
-                SettlementPlan {
-                    source: RewardSource::TreasureDig {
-                        treasure_id: req.treasure_id,
-                        shovel_id: shovel.id,
-                    },
-                    trigger: CostTrigger::TreasureDig,
-                    delivery: Delivery::Inventory,
-                    cost: None,
+        // A used map stays in the handbook.
+        tx.record_collected_item(ctx.player, map.item_id).await?;
+        // Every dig uses up its map, also when nothing is found: the client removes the map from
+        // the bag after any answer (`GatheringSystem.OnTreasureDigRsp`).
+        spend_stackable(&mut tx, ctx.player, map.item_id, 1).await?;
+        tx.remove_treasure_map(ctx.player, map.instance_id).await?;
+        let (level, _) = tx.player_level_and_exp(ctx.player).await?;
+        let (item_id, count) =
+            crate::treasure_maps::dig_find(ctx.catalog, map.item_id, success, level, seed)
+                .ok_or(StoreError::MissingConfig)?;
+        let grant = settle_in_tx(
+            &mut tx,
+            ctx.catalog,
+            ctx.player,
+            SettlementPlan {
+                source: RewardSource::TreasureDig {
+                    treasure_id: map.item_id,
+                    shovel_id: shovel.id,
                 },
-                &[PendingChestItem {
-                    item_id: req.treasure_id,
-                    count: 1,
-                    gear: None,
-                }],
-                &mut crate::handlers::item_ops::InventoryDebits::default(),
-            )
-            .await?;
-            let progress = crate::progress_engine::consume(
-                &mut tx,
-                ctx,
-                ctx.request_key,
-                vec![ProgressEvent::ItemReceived {
-                    item_id: req.treasure_id,
-                    quantity: 1,
-                }],
-            )
-            .await?;
-            (grant, progress)
-        } else {
-            (GrantOutcome::default(), Default::default())
-        };
+                trigger: CostTrigger::TreasureDig,
+                delivery: Delivery::Inventory,
+                cost: None,
+            },
+            &[PendingChestItem {
+                item_id,
+                count,
+                gear: None,
+            }],
+            &mut crate::handlers::item_ops::InventoryDebits::default(),
+        )
+        .await?;
+        let progress = crate::progress_engine::consume(
+            &mut tx,
+            ctx,
+            ctx.request_key,
+            vec![ProgressEvent::ItemReceived {
+                item_id,
+                quantity: count,
+            }],
+        )
+        .await?;
         let rsp = pb::TreasureDigRsp {
             status: OK,
             treasure_id: req.treasure_id,
@@ -3843,6 +3883,13 @@ where
     }
 }
 
+/// The result screen always asks for the reward with game coins (`UIGomokuSystem.ShowResultView`):
+/// it offers pool 6003 for a win and 6002 for a loss, once for each coin, for at most three coins.
+/// Leaving without the reward sends nothing.
+const GOMOKU_COINS: i64 = 3;
+const GOMOKU_LOSS_REWARD: u32 = 6002;
+const GOMOKU_WIN_REWARD: u32 = 6003;
+
 async fn handle_gomoku<S>(
     ctx: &CommandContext<'_, S>,
     raw: &[u8],
@@ -3854,37 +3901,68 @@ where
     let req: pb::GomokuSinglePlayerRewardReq = decode(raw)?;
     let payload = req.encode_to_vec();
     let mut tx = ctx.store.begin().await?;
+    let mut debits = crate::handlers::item_ops::InventoryDebits::default();
     let res = async {
         if tx
             .claim(ctx.player, ctx.request_key, "gomoku_single", &payload)
             .await?
             == MutationEffect::AlreadyApplied
         {
-            return replay(&mut tx, ctx.player, ctx.request_key)
+            let rsp = replay(&mut tx, ctx.player, ctx.request_key)
                 .await?
-                .ok_or(DomainError::AlreadyClaimed.into());
+                .ok_or(DomainError::AlreadyClaimed)?;
+            return Ok((rsp, GrantOutcome::default(), Default::default()));
         }
         let is_self_win = check_gomoku_win(&req.board, req.self_, req.last_row, req.last_col)?;
-        // Gomoku_SubID and SubIndex select minigame content, not reward pools.
+        let mut grant = GrantOutcome::default();
         if req.is_use_game_coin {
-            return Err(DomainError::NotEligible.into());
+            let owned = tx.stackable_balance(ctx.player, ITEM_GAME_COIN).await?;
+            let coins = owned.min(GOMOKU_COINS);
+            if coins <= 0 {
+                return Err(DomainError::InsufficientItems.into());
+            }
+            let pool = if is_self_win {
+                GOMOKU_WIN_REWARD
+            } else {
+                GOMOKU_LOSS_REWARD
+            };
+            let (level, _) = tx.player_level_and_exp(ctx.player).await?;
+            let mut items = resolve_reward(&mut tx, ctx.catalog, ctx.player, pool, level)
+                .await?
+                .ok_or(StoreError::MissingConfig)?;
+            for (_, count) in &mut items {
+                *count = count.saturating_mul(coins as u32);
+            }
+            debits
+                .spend(&mut tx, ctx.player, ITEM_GAME_COIN, coins)
+                .await?;
+            grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
         }
+        let events = crate::handlers::item_ops::item_received_events(&grant);
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let response = pb::GomokuSinglePlayerRewardRsp {
             status: OK,
             is_self_win,
+            items: grant.details.clone(),
             ..Default::default()
         };
         tx.save_action_receipt(ctx.player, ctx.request_key, response.encode_to_vec())
             .await?;
-        Ok(response)
+        Ok((response, grant, progress))
     }
     .await;
     match finish(tx, res).await {
-        Ok(response) => Ok(HandlerOutput::reply(OutboundCommand::message(
-            cmd::GOMOKU_SINGLE_PLAYER_REWARD_RSP,
-            OK,
-            &response,
-        ))),
+        Ok((response, grant, progress)) => {
+            let mut out = HandlerOutput::reply(OutboundCommand::message(
+                cmd::GOMOKU_SINGLE_PLAYER_REWARD_RSP,
+                OK,
+                &response,
+            ));
+            debits.push_with_grants(&mut out, ctx.catalog, grant);
+            crate::progress_engine::publish(&mut out, progress);
+            Ok(out)
+        }
         Err(e) => {
             let code = map_status(&e);
             Ok(HandlerOutput::reply(OutboundCommand::message(

@@ -2,8 +2,35 @@ use crate::{SqliteRepository, backend};
 use lh_application::{
     handlers::item_ops::{BatchInventoryRepository, NewCharacter, NewGear},
     ports::StoreError,
+    treasure_maps::TreasureMap,
 };
 use lh_types::PlayerId;
+use std::collections::BTreeMap;
+
+pub(crate) async fn load_treasure_maps(
+    conn: &mut sqlx::SqliteConnection,
+    player: PlayerId,
+) -> Result<Vec<TreasureMap>, StoreError> {
+    let rows: Vec<(u32, u32, u32, u32)> = sqlx::query_as(
+        "SELECT instance_id, item_id, scene_id, point_index FROM player_treasure_maps
+         WHERE player_id = ? ORDER BY instance_id",
+    )
+    .bind(player.0)
+    .fetch_all(conn)
+    .await
+    .map_err(backend)?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(instance_id, item_id, scene_id, point_index)| TreasureMap {
+                instance_id,
+                item_id,
+                scene_id,
+                point_index,
+            },
+        )
+        .collect())
+}
 
 impl BatchInventoryRepository for SqliteRepository {
     async fn owns_reward_item(
@@ -88,6 +115,60 @@ impl BatchInventoryRepository for SqliteRepository {
         .await
         .map_err(backend)?;
         Ok(Some(next))
+    }
+
+    async fn treasure_maps(&mut self, player: PlayerId) -> Result<Vec<TreasureMap>, StoreError> {
+        load_treasure_maps(&mut self.0, player).await
+    }
+
+    async fn add_treasure_map(
+        &mut self,
+        player: PlayerId,
+        item_id: u32,
+        scene_id: u32,
+        point_index: u32,
+    ) -> Result<TreasureMap, StoreError> {
+        let instance_id = sqlx::query_scalar(
+            "INSERT INTO player_treasure_maps (player_id, item_id, scene_id, point_index)
+             VALUES (?, ?, ?, ?) RETURNING instance_id",
+        )
+        .bind(player.0)
+        .bind(item_id)
+        .bind(scene_id)
+        .bind(point_index)
+        .fetch_one(&mut *self.0)
+        .await
+        .map_err(backend)?;
+        Ok(TreasureMap {
+            instance_id,
+            item_id,
+            scene_id,
+            point_index,
+        })
+    }
+
+    async fn remove_treasure_map(
+        &mut self,
+        player: PlayerId,
+        instance_id: u32,
+    ) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM player_treasure_maps WHERE player_id = ? AND instance_id = ?")
+            .bind(player.0)
+            .bind(instance_id)
+            .execute(&mut *self.0)
+            .await
+            .map_err(backend)?;
+        Ok(())
+    }
+
+    async fn quest_statuses(&mut self, player: PlayerId) -> Result<BTreeMap<u32, i32>, StoreError> {
+        let rows: Vec<(u32, i32)> =
+            sqlx::query_as("SELECT quest_id, status FROM player_quests WHERE player_id = ?")
+                .bind(player.0)
+                .fetch_all(&mut *self.0)
+                .await
+                .map_err(backend)?;
+        Ok(rows.into_iter().collect())
     }
 
     fn note_spent(&mut self, player: PlayerId, item_id: u32, amount: i64) {

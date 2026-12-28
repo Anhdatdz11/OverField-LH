@@ -4,7 +4,7 @@ use anyhow::{Result, bail};
 use lh_application::handlers::companions_and_dispatch::pet_to_wire;
 use lh_application::handlers::item_ops::{
     gear_to_item_info, gear_to_poster, stack_tag as app_stack_tag, treasure_map_detail,
-    treasure_map_instance_id,
+    unplaced_treasure_map,
 };
 use lh_application::state::{Gear, Inventory, MainDataExtras, Stackable};
 use lh_catalog::Catalog;
@@ -96,12 +96,13 @@ pub fn pack_inventory(
                         )]
                     }
                 }
-                Tag::TreasureMap => {
-                    let count = u32::try_from(item.count.clamp(0, 1_000)).unwrap_or(0);
-                    (1..=count)
-                        .map(|ordinal| treasure_map_detail(item.item_id, ordinal, 0))
-                        .collect::<Vec<_>>()
-                }
+                // The login gives every map of the stack its place before the bag is read.
+                Tag::TreasureMap => extras
+                    .treasure_maps
+                    .iter()
+                    .filter(|map| map.item_id == item.item_id)
+                    .map(|&map| treasure_map_detail(map))
+                    .collect(),
                 Tag::Weapon | Tag::Armor | Tag::Poster | Tag::Fashion | Tag::Pet => Vec::new(),
                 _ => vec![stack(item, tag)],
             }
@@ -185,16 +186,7 @@ pub fn pack_inventory(
                     return None;
                 }
                 let item = if tag == Tag::TreasureMap {
-                    Item::Treasure(pb::TreasureInstance {
-                        item_id: entry.item_id,
-                        instance_id: treasure_map_instance_id(
-                            entry.item_id,
-                            entry.slot_index.saturating_add(900_000),
-                        ),
-                        scene_id: 0,
-                        gather_point_index: 0,
-                        life_gather_point_index: 0,
-                    })
+                    unplaced_treasure_map(entry.item_id, entry.slot_index)
                 } else {
                     Item::BaseItem(pb::BaseItem {
                         item_id: entry.item_id,

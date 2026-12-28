@@ -96,6 +96,7 @@ async fn boot_into_scene(
         counters: fixture::RequestCounters::default(),
         response_sequence: 0,
         posters: Vec::new(),
+        pet_limit: 0,
     };
     let v: pb::VerifyLoginTokenRsp = client
         .rpc(
@@ -138,6 +139,7 @@ async fn reconnect(address: std::net::SocketAddr, packet: u32) -> (Client, pb::P
             counters: fixture::RequestCounters::default(),
             response_sequence: 0,
             posters: Vec::new(),
+            pet_limit: 0,
         };
         let _: pb::VerifyLoginTokenRsp = client
             .rpc(

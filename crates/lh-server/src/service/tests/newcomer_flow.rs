@@ -42,6 +42,7 @@ async fn boot_account(
         counters: fixture::RequestCounters::default(),
         response_sequence: 0,
         posters: Vec::new(),
+        pet_limit: 0,
     };
     let verified: pb::VerifyLoginTokenRsp = client
         .rpc(

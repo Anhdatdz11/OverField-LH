@@ -242,6 +242,7 @@ pub struct AbyssRankPlayer {
     pub name: String,
     pub level: u32,
     pub head: u32,
+    pub hides_rank: bool,
 }
 
 impl AbyssRankPlayer {
@@ -2589,7 +2590,7 @@ async fn handle_abyss_rank<S: CombatDungeonReader + UnitOfWork>(
         let req: pb::AbyssAllServerRankReq = decode(frame.payload)?;
         (req.season_id, req.bonus_type)
     };
-    let stages = ctx.catalog.abyss_non_challenge_stage_dungeons(season);
+    let stages = crate::abyss_rank::ranked_stages(ctx.catalog, season, bonus);
     let status = if stages.is_empty() || !(0..=3).contains(&bonus) {
         pb::StatusCode::Fail as i32
     } else {
@@ -2621,30 +2622,15 @@ async fn handle_abyss_rank<S: CombatDungeonReader + UnitOfWork>(
             &rsp,
         )));
     }
-    let mut rank_list: Vec<_> = records
+    let rank_list = crate::abyss_rank::standings(&stages, bonus, records)
         .into_iter()
-        .filter_map(|(player_info, entries)| {
-            let total_time = stages.iter().try_fold(0_u32, |sum, &stage| {
-                let time = entries
-                    .iter()
-                    .filter(|entry| {
-                        entry.dungeon_id == stage
-                            && entry.bonus_type == bonus
-                            && entry.finish_time > 0
-                    })
-                    .map(|entry| entry.finish_time)
-                    .min()?;
-                sum.checked_add(time)
-            })?;
-            Some(pb::AbyssAllServerRankInfo {
-                season_id: season,
-                total_time,
-                player_info: Some(player_info.wire()),
-            })
+        .take(100)
+        .map(|(total_time, player)| pb::AbyssAllServerRankInfo {
+            season_id: season,
+            total_time,
+            player_info: Some(player.wire()),
         })
         .collect();
-    rank_list.sort_by_key(|r| (r.total_time, r.player_info.as_ref().map(|p| p.player_id)));
-    rank_list.truncate(100);
     let rsp = pb::AbyssAllServerRankRsp { status, rank_list };
     Ok(HandlerOutput::reply(OutboundCommand::message(
         cmd::ABYSS_ALL_SERVER_RANK_RSP,

@@ -1771,20 +1771,20 @@ impl ExplorationRepository for SqliteRepository {
         player: PlayerId,
         item_id: u32,
         delta: u32,
-    ) -> Result<(), StoreError> {
-        sqlx::query(
+    ) -> Result<u32, StoreError> {
+        sqlx::query_scalar(
             "INSERT INTO player_life_achieves (player_id, life_type, achieve_id, count, rewarded)
              VALUES (?, 6, ?, ?, FALSE)
              ON CONFLICT (player_id, life_type, achieve_id) DO UPDATE SET
-                 count = count + excluded.count",
+                 count = count + excluded.count
+             RETURNING count",
         )
         .bind(player.0)
         .bind(item_id)
         .bind(delta)
-        .execute(&mut *self.0)
+        .fetch_one(&mut *self.0)
         .await
-        .map_err(backend)?;
-        Ok(())
+        .map_err(backend)
     }
 
     async fn load_normal_chest_daily_opens(

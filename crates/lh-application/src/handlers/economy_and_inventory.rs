@@ -2135,16 +2135,7 @@ fn temp_pack_wire(
                     return None;
                 }
                 let item = if tag == pb::EBagItemTag::TreasureMap {
-                    pb::item_info::Item::Treasure(pb::TreasureInstance {
-                        item_id: entry.item_id,
-                        instance_id: super::item_ops::treasure_map_instance_id(
-                            entry.item_id,
-                            entry.slot_index.saturating_add(900_000),
-                        ),
-                        scene_id: 0,
-                        gather_point_index: 0,
-                        life_gather_point_index: 0,
-                    })
+                    super::item_ops::unplaced_treasure_map(entry.item_id, entry.slot_index)
                 } else {
                     pb::item_info::Item::BaseItem(pb::BaseItem {
                         item_id: entry.item_id,

@@ -1,4 +1,5 @@
 mod boot;
+mod dice;
 mod directory;
 mod dispatch;
 mod multiplayer;
@@ -265,6 +266,7 @@ pub async fn run(
         hub: multiplayer::ChannelHub::default(),
         directory,
         events: broadcast::channel(64).0,
+        dice: dice::DiceTable::default(),
     };
     let pool = store.shared();
     let serial = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
@@ -1214,6 +1216,9 @@ async fn session(
                     if let Err(error) = restore_gear(store, catalog, player).await {
                         tracing::warn!(%error, "strengthened gear was not repaired");
                     }
+                    if let Err(error) = place_treasure_maps(store, catalog, player).await {
+                        tracing::warn!(%error, "treasure maps were not given a place");
+                    }
                     let mut snapshot = match store.snapshot(player).await {
                         Ok(snapshot) => snapshot,
                         Err(error) => {
@@ -1485,6 +1490,22 @@ async fn session(
                             ),
                         )
                         .await?;
+                    }
+                    // The client has no other source for the limit, and with none it reports a full
+                    // pet bag before the first catch (`UIEmotionSystem.OnCatcher`).
+                    let pets = pb::PetWarehouseLimitNotice {
+                        status: OK,
+                        warehouse_limit: catalog.pet_bag_capacity().try_into()?,
+                    };
+                    send(
+                        &mut socket,
+                        reply.message(cmd::PET_WAREHOUSE_LIMIT_NOTICE, OK, &pets, false),
+                    )
+                    .await?;
+                    // The client shows its own title only after this notice.
+                    let title = presence.member.avatar.as_ref().map_or(0, |a| a.abyss_rank);
+                    if title != 0 {
+                        send(&mut socket, abyss_title_notice(&mut reply, title)).await?;
                     }
                     if let Some(travel) = travel.filter(|notice| !notice.quests.is_empty()) {
                         send(
@@ -2086,6 +2107,21 @@ async fn session(
                                 .await?;
                             }
                         }
+                        if command.msg_id == cmd::DUNGEON_FINISH_REQ
+                            && reply_status == OK
+                            && let Some(presence) = progress.presence.as_mut()
+                            && let Some(title) = world
+                                .refresh_abyss_title(
+                                    store,
+                                    ctx.catalog,
+                                    ctx.clock.unix_seconds(),
+                                    progress.session_id,
+                                    presence,
+                                )
+                                .await?
+                        {
+                            send(&mut socket, abyss_title_notice(&mut reply, title)).await?;
+                        }
                         // The client asks for these numbers after placing or lifting a piece, but
                         // not after taking one from the bag or returning it.
                         if matches!(
@@ -2186,6 +2222,21 @@ async fn session(
                         });
                     }
                     send(&mut socket, frame).await?;
+                }
+                // The answer alone makes the client show the title again, also when it is now hidden.
+                if input.msg_id() == cmd::CHANGE_HIDE_TYPE_REQ
+                    && let Some(presence) = progress.presence.as_mut()
+                    && let Some(title) = world
+                        .refresh_abyss_title(
+                            store,
+                            mode.catalog()?,
+                            time.unix_seconds(),
+                            progress.session_id,
+                            presence,
+                        )
+                        .await?
+                {
+                    send(&mut socket, abyss_title_notice(&mut reply, title)).await?;
                 }
                 if let (Some(room), Some(appearance)) = (room, batch.appearance) {
                     let notice = pb::CharacterAppearanceUpdateNotice {
@@ -2292,6 +2343,23 @@ async fn restore_gear(
     use lh_application::ports::{Repository, UnitOfWork};
     let mut tx = store.begin().await?;
     lh_application::gear_repair::restore_base_stats_tx(&mut tx, catalog, player).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+fn abyss_title_notice(reply: &mut Replies<'_>, rank: u32) -> Frame {
+    let notice = pb::AbyssServerRankNotice { status: OK, rank };
+    reply.message(cmd::ABYSS_SERVER_RANK_NOTICE, OK, &notice, false)
+}
+
+async fn place_treasure_maps(
+    store: &SqliteStore,
+    catalog: &lh_catalog::Catalog,
+    player: PlayerId,
+) -> Result<()> {
+    use lh_application::ports::{Repository, UnitOfWork};
+    let mut tx = store.begin().await?;
+    lh_application::treasure_maps::place_all_maps(&mut tx, catalog, player).await?;
     tx.commit().await?;
     Ok(())
 }

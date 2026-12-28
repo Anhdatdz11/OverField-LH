@@ -277,6 +277,7 @@ async fn cluster2_a11_recommend_channel_0_1_5_9_filtering_reopen_and_20_reentrie
             counters: fixture::RequestCounters::default(),
             response_sequence: 0,
             posters: Vec::new(),
+            pet_limit: 0,
         };
         let v: pb::VerifyLoginTokenRsp = client2
             .rpc(

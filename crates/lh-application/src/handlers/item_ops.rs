@@ -2,6 +2,7 @@ use crate::{
     ServiceError,
     ports::{HandlerOutput, OutboundCommand, Repository, StoreError},
     state::Gear,
+    treasure_maps::{TreasureMap, place_maps},
 };
 use lh_catalog::Catalog;
 use lh_domain::{DomainError, progress_fact::spending_condition, progression::apply_player_exp};
@@ -175,6 +176,32 @@ pub trait BatchInventoryRepository: Repository {
         delta: i64,
     ) -> impl Future<Output = Result<Option<i64>, StoreError>> + Send;
 
+    /// Placed treasure maps, oldest first.
+    fn treasure_maps(
+        &mut self,
+        player: PlayerId,
+    ) -> impl Future<Output = Result<Vec<TreasureMap>, StoreError>> + Send;
+
+    fn add_treasure_map(
+        &mut self,
+        player: PlayerId,
+        item_id: u32,
+        scene_id: u32,
+        point_index: u32,
+    ) -> impl Future<Output = Result<TreasureMap, StoreError>> + Send;
+
+    fn remove_treasure_map(
+        &mut self,
+        player: PlayerId,
+        instance_id: u32,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// The status of every quest the player has met.
+    fn quest_statuses(
+        &mut self,
+        player: PlayerId,
+    ) -> impl Future<Output = Result<std::collections::BTreeMap<u32, i32>, StoreError>> + Send;
+
     /// Remembers that this transaction spent an item that quests count.
     fn note_spent(&mut self, player: PlayerId, item_id: u32, amount: i64);
 
@@ -293,9 +320,14 @@ pub fn stack_tag(catalog: &Catalog, item_id: u32) -> Tag {
 
 pub fn stack_detail(catalog: &Catalog, item_id: u32, num: i64) -> pb::ItemDetail {
     let tag = stack_tag(catalog, item_id);
+    // Only for display: a map of the bag has a number and a place of its own.
     if tag == Tag::TreasureMap {
-        let ordinal = u32::try_from(num.max(1)).unwrap_or(1);
-        return treasure_map_detail(item_id, ordinal, 0);
+        return treasure_map_detail(TreasureMap {
+            instance_id: 0,
+            item_id,
+            scene_id: 0,
+            point_index: 0,
+        });
     }
     pb::ItemDetail {
         main_item: Some(pb::ItemInfo {
@@ -309,26 +341,31 @@ pub fn stack_detail(catalog: &Catalog, item_id: u32, num: i64) -> pb::ItemDetail
     }
 }
 
-pub fn treasure_map_instance_id(item_id: u32, ordinal: u32) -> u32 {
-    let prefix = (item_id % 2_000).saturating_add(1);
-    let slot = ordinal.clamp(1, 999_999);
-    prefix.saturating_mul(1_000_000).saturating_add(slot)
+/// A map in the adventure bag. It gets its number and its place once it reaches the real bag.
+pub fn unplaced_treasure_map(item_id: u32, slot_index: u32) -> Item {
+    /// Far above the numbers that the store gives to placed maps.
+    const FIRST: u32 = 1_000_000_000;
+    Item::Treasure(pb::TreasureInstance {
+        item_id,
+        instance_id: FIRST.saturating_add(slot_index),
+        ..Default::default()
+    })
 }
 
-pub fn treasure_map_detail(item_id: u32, ordinal: u32, temp_pack_index: u32) -> pb::ItemDetail {
-    let instance_id = treasure_map_instance_id(item_id, ordinal);
+pub fn treasure_map_detail(map: TreasureMap) -> pb::ItemDetail {
     pb::ItemDetail {
         main_item: Some(pb::ItemInfo {
-            item_id,
+            item_id: map.item_id,
             item_tag: Tag::TreasureMap as i32,
             is_new: false,
-            temp_pack_index,
+            temp_pack_index: 0,
             item: Some(Item::Treasure(pb::TreasureInstance {
-                item_id,
-                instance_id,
-                scene_id: 0,
+                item_id: map.item_id,
+                instance_id: map.instance_id,
+                scene_id: map.scene_id,
+                // Every scene has a single grid of points, and the client does not read this.
                 gather_point_index: 0,
-                life_gather_point_index: 0,
+                life_gather_point_index: map.point_index,
             })),
         }),
         ..Default::default()
@@ -498,6 +535,8 @@ impl InventoryDebits {
     pub(crate) fn details(&self, catalog: &Catalog) -> Vec<pb::ItemDetail> {
         self.0
             .iter()
+            // A map has no total: the client would add this one to the bag.
+            .filter(|&(&id, _)| stack_tag(catalog, id) != Tag::TreasureMap)
             .map(|(&id, &balance)| stack_detail(catalog, id, balance))
             .collect()
     }
@@ -828,14 +867,10 @@ pub async fn grant_items(
             // TreasureMap: E1 BagModel stores Item::BaseItem into TreasureMapMap[0] = null -> NRE.
             // Persist count in stackables, and project each map copy as a distinct TreasureInstance.
             53 => {
-                let new_total = tx
-                    .adjust_stackable(player, item_id, 1, i64::from(count))
-                    .await?
-                    .unwrap_or(i64::from(count));
-                let end = u32::try_from(new_total.max(0)).unwrap_or(u32::MAX);
-                let start = end.saturating_sub(count).saturating_add(1);
-                for ordinal in start..=end {
-                    let detail = treasure_map_detail(item_id, ordinal, 0);
+                tx.adjust_stackable(player, item_id, 1, i64::from(count))
+                    .await?;
+                for map in place_maps(tx, catalog, player, item_id).await? {
+                    let detail = treasure_map_detail(map);
                     out.details.push(detail.clone());
                     out.pack_items.push(detail);
                 }

@@ -35,6 +35,7 @@ async fn boot_bp(address: std::net::SocketAddr, uid: &str, token: &str) -> Clien
         counters: fixture::RequestCounters::default(),
         response_sequence: 0,
         posters: Vec::new(),
+        pet_limit: 0,
     };
     let v: pb::VerifyLoginTokenRsp = client
         .rpc(

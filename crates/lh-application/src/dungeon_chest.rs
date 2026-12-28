@@ -4,7 +4,7 @@ use crate::{
     handlers::{
         exploration::{
             ExplorationRepository, PendingChestItem, TreasureBoxRow, build_pending_chest_items,
-            pending_item_to_detail,
+            chest_open_status, pending_item_to_detail,
         },
         item_ops::{InventoryDebits, OK, map_status},
     },
@@ -418,7 +418,7 @@ where
                 reason = %e,
                 "treasure_box_open rejected"
             );
-            let status = map_status(&e);
+            let status = chest_open_status(&e);
             Ok(HandlerOutput::reply(OutboundCommand::message(
                 cmd::TREASURE_BOX_OPEN_RSP,
                 status,

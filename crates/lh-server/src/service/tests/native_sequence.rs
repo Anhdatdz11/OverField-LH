@@ -308,6 +308,8 @@ async fn main_data(socket: &mut TcpStream, packet: u32) {
     assert_eq!(sync.status, 1);
     let weather: pb::SceneWeatherChangeNotice = expect(socket, (1918, 0, 7)).await;
     assert_eq!(weather.status, 1);
+    let pets: pb::PetWarehouseLimitNotice = expect(socket, (4538, packet, 8)).await;
+    assert_eq!(pets.status, 1);
 }
 
 #[tokio::test]
@@ -478,7 +480,7 @@ async fn native_fresh_login_reuses_packet_two_and_ping_keeps_packet_two() {
         pb::PlayerPingReq { client_time_ms: 1 },
     )
     .await;
-    let ping: pb::PlayerPingRsp = expect(&mut socket, (1008, 2, 8)).await;
+    let ping: pb::PlayerPingRsp = expect(&mut socket, (1008, 2, 9)).await;
     assert_eq!((ping.status, ping.client_time_ms), (1, 1));
 
     write(
@@ -490,12 +492,12 @@ async fn native_fresh_login_reuses_packet_two_and_ping_keeps_packet_two() {
         },
     )
     .await;
-    let enter: pb::ChangeSceneChannelRsp = expect(&mut socket, (1202, 3, 9)).await;
+    let enter: pb::ChangeSceneChannelRsp = expect(&mut socket, (1202, 3, 10)).await;
     assert_eq!(enter.status, 1);
-    let scene: pb::SceneDataNotice = expect(&mut socket, (1016, 3, 10)).await;
+    let scene: pb::SceneDataNotice = expect(&mut socket, (1016, 3, 11)).await;
     assert_eq!(scene.status, 1);
-    let _: pb::ServerSceneSyncDataNotice = expect(&mut socket, (1208, 3, 11)).await;
-    let _: pb::SceneWeatherChangeNotice = expect(&mut socket, (1918, 0, 12)).await;
+    let _: pb::ServerSceneSyncDataNotice = expect(&mut socket, (1208, 3, 12)).await;
+    let _: pb::SceneWeatherChangeNotice = expect(&mut socket, (1918, 0, 13)).await;
 
     write(
         &mut socket,
@@ -506,10 +508,10 @@ async fn native_fresh_login_reuses_packet_two_and_ping_keeps_packet_two() {
         },
     )
     .await;
-    let query: pb::GenericGameBRsp = expect(&mut socket, (2304, 4, 13)).await;
+    let query: pb::GenericGameBRsp = expect(&mut socket, (2304, 4, 14)).await;
     assert_eq!((query.status, query.generic_msg_id), (1, 6));
     write(&mut socket, (1443, 5, 0), pb::GachaListReq {}).await;
-    let gacha: pb::GachaListRsp = expect(&mut socket, (1444, 5, 14)).await;
+    let gacha: pb::GachaListRsp = expect(&mut socket, (1444, 5, 15)).await;
     assert_eq!(gacha.status, 1);
     server.stop().await;
 }
@@ -539,7 +541,7 @@ async fn scene_9999_archive_read_and_write_use_verified_wire_pairs() {
         pb::GetArchiveInfoReq { key: key.into() },
     )
     .await;
-    let empty: pb::GetArchiveInfoRsp = expect(&mut socket, (1214, 3, 8)).await;
+    let empty: pb::GetArchiveInfoRsp = expect(&mut socket, (1214, 3, 9)).await;
     assert_eq!(
         (empty.status, empty.key.as_str(), empty.value.as_str()),
         (1, key, "")
@@ -553,7 +555,7 @@ async fn scene_9999_archive_read_and_write_use_verified_wire_pairs() {
         },
     )
     .await;
-    let saved: pb::SetArchiveInfoRsp = expect(&mut socket, (1212, 4, 9)).await;
+    let saved: pb::SetArchiveInfoRsp = expect(&mut socket, (1212, 4, 10)).await;
     assert_eq!(
         (saved.status, saved.key.as_str(), saved.value.as_str()),
         (1, key, "follow")
@@ -568,7 +570,7 @@ async fn scene_9999_archive_read_and_write_use_verified_wire_pairs() {
         },
     )
     .await;
-    let conflict: pb::SetArchiveInfoRsp = expect(&mut socket, (1212, 4, 10)).await;
+    let conflict: pb::SetArchiveInfoRsp = expect(&mut socket, (1212, 4, 11)).await;
     assert_eq!(conflict.status, pb::StatusCode::BadReq as i32);
     // The boundary is UTF-8 bytes and the frame is below the transport cap.
     write(
@@ -580,7 +582,7 @@ async fn scene_9999_archive_read_and_write_use_verified_wire_pairs() {
         },
     )
     .await;
-    let oversized: pb::SetArchiveInfoRsp = expect(&mut socket, (1212, 5, 11)).await;
+    let oversized: pb::SetArchiveInfoRsp = expect(&mut socket, (1212, 5, 12)).await;
     assert_eq!(oversized.status, pb::StatusCode::BadReq as i32);
     assert!(oversized.key.is_empty() && oversized.value.is_empty());
     write(
@@ -592,7 +594,7 @@ async fn scene_9999_archive_read_and_write_use_verified_wire_pairs() {
         },
     )
     .await;
-    let empty_key: pb::SetArchiveInfoRsp = expect(&mut socket, (1212, 6, 12)).await;
+    let empty_key: pb::SetArchiveInfoRsp = expect(&mut socket, (1212, 6, 13)).await;
     assert_eq!(empty_key.status, pb::StatusCode::BadReq as i32);
     write(
         &mut socket,
@@ -602,7 +604,7 @@ async fn scene_9999_archive_read_and_write_use_verified_wire_pairs() {
         },
     )
     .await;
-    let oversized: pb::GetArchiveInfoRsp = expect(&mut socket, (1214, 7, 13)).await;
+    let oversized: pb::GetArchiveInfoRsp = expect(&mut socket, (1214, 7, 14)).await;
     assert_eq!(oversized.status, pb::StatusCode::BadReq as i32);
     let directory = server.finish().await;
     let reopened = SqliteStore::open(&directory.path().join("native-sequence.sqlite3"), 1)
@@ -825,17 +827,17 @@ async fn batch1_scene_recorder_is_peer_only_and_position_survives_reopen() {
         pb::PlayerPingReq { client_time_ms: 33 },
     )
     .await;
-    let ready: pb::PlayerPingRsp = expect(&mut sender, (1008, 2, 8)).await;
+    let ready: pb::PlayerPingRsp = expect(&mut sender, (1008, 2, 9)).await;
     assert_eq!(ready.client_time_ms, 33);
     let visitor = super::visit_owner(server.address).await;
     let mut peer = visitor.socket.into_inner();
-    let entered: pb::ServerSceneSyncDataNotice = expect(&mut sender, (1208, 0, 9)).await;
+    let entered: pb::ServerSceneSyncDataNotice = expect(&mut sender, (1208, 0, 10)).await;
     assert_eq!(entered.data[0].player_id, 91);
 
     recorder(&mut sender, 3, 0).await;
-    let ack: pb::PlayerSceneRecordRsp = expect(&mut sender, (1204, 3, 10)).await;
+    let ack: pb::PlayerSceneRecordRsp = expect(&mut sender, (1204, 3, 11)).await;
     assert_eq!(ack.status, 1);
-    let notice: pb::PlayerSceneSyncDataNotice = expect(&mut peer, (1206, 0, 12)).await;
+    let notice: pb::PlayerSceneSyncDataNotice = expect(&mut peer, (1206, 0, 13)).await;
     assert_eq!(
         (
             notice.status,
@@ -851,7 +853,7 @@ async fn batch1_scene_recorder_is_peer_only_and_position_survives_reopen() {
             .x,
         125
     );
-    for (packet, cs, sc) in [(3, 0, 11), (4, 1, 12)] {
+    for (packet, cs, sc) in [(3, 0, 12), (4, 1, 13)] {
         recorder(&mut sender, packet, cs).await;
         let rejected: pb::PlayerSceneRecordRsp = expect(&mut sender, (1204, packet, sc)).await;
         assert_eq!(rejected.status, pb::StatusCode::BadReq as i32);
@@ -862,7 +864,7 @@ async fn batch1_scene_recorder_is_peer_only_and_position_survives_reopen() {
         pb::PlayerPingReq { client_time_ms: 34 },
     )
     .await;
-    let ping: pb::PlayerPingRsp = expect(&mut sender, (1008, 4, 13)).await;
+    let ping: pb::PlayerPingRsp = expect(&mut sender, (1008, 4, 14)).await;
     assert_eq!(ping.client_time_ms, 34);
     write(
         &mut peer,
@@ -926,7 +928,7 @@ async fn batch1_resume_uses_authenticated_prior_counters_and_offline_revokes_the
         },
     )
     .await;
-    let _: pb::GetArchiveInfoRsp = expect(&mut original, (1214, 3, 8)).await;
+    let _: pb::GetArchiveInfoRsp = expect(&mut original, (1214, 3, 9)).await;
     original.shutdown().await.unwrap();
     let mut byte = [0];
     assert_eq!(
@@ -954,7 +956,7 @@ async fn batch1_resume_uses_authenticated_prior_counters_and_offline_revokes_the
     assert!(restored.is_reconnect && restored.reconnect_success);
     assert_eq!(
         (head.seq_id, restored.client_seq_id, restored.server_seq_id),
-        (9, 2, 8)
+        (10, 2, 9)
     );
     assert_eq!(restored.scene_id, 9999);
 
@@ -964,7 +966,7 @@ async fn batch1_resume_uses_authenticated_prior_counters_and_offline_revokes_the
     assert!(!denied.reconnect_success);
 
     write(&mut resumed, (1009, 5, 0), pb::PlayerOfflineReq {}).await;
-    let reply: pb::PlayerOfflineRsp = expect(&mut resumed, (1010, 5, 10)).await;
+    let reply: pb::PlayerOfflineRsp = expect(&mut resumed, (1010, 5, 11)).await;
     assert_eq!(
         (reply.status, reply.reason),
         (1, pb::PlayerOfflineReason::Logout as i32)
@@ -1000,7 +1002,7 @@ async fn batch1_validates_seat_indexes_and_rehydrates_scene_entity_on_local_trav
             },
         )
         .await;
-        let answer: pb::SceneSitChairRsp = expect(&mut socket, (1802, index, index + 5)).await;
+        let answer: pb::SceneSitChairRsp = expect(&mut socket, (1802, index, index + 6)).await;
         assert_eq!((answer.status, answer.seat_id), (code, seat));
     }
     write(
@@ -1014,9 +1016,9 @@ async fn batch1_validates_seat_indexes_and_rehydrates_scene_entity_on_local_trav
         },
     )
     .await;
-    let place: pb::GardenPlaceCharacterRsp = expect(&mut socket, (2626, 6, 11)).await;
+    let place: pb::GardenPlaceCharacterRsp = expect(&mut socket, (2626, 6, 12)).await;
     assert_eq!(place.status, 1);
-    let placement: pb::GardenPlaceCharacterNotice = expect(&mut socket, (2628, 6, 12)).await;
+    let placement: pb::GardenPlaceCharacterNotice = expect(&mut socket, (2628, 6, 13)).await;
     assert_eq!(placement.character.unwrap().seat_id, 2);
 
     write(
@@ -1028,9 +1030,9 @@ async fn batch1_validates_seat_indexes_and_rehydrates_scene_entity_on_local_trav
         },
     )
     .await;
-    let moved: pb::ChangeSceneChannelRsp = expect(&mut socket, (1202, 7, 13)).await;
+    let moved: pb::ChangeSceneChannelRsp = expect(&mut socket, (1202, 7, 14)).await;
     assert_eq!((moved.status, moved.scene_id, moved.channel_id), (1, 1, 1));
-    let data: pb::SceneDataNotice = expect(&mut socket, (1016, 7, 14)).await;
+    let data: pb::SceneDataNotice = expect(&mut socket, (1016, 7, 15)).await;
     let scene = data.data.unwrap();
     assert_eq!(
         scene.players[0]
@@ -1043,34 +1045,34 @@ async fn batch1_validates_seat_indexes_and_rehydrates_scene_entity_on_local_trav
             .char_id,
         101
     );
-    let _: pb::ServerSceneSyncDataNotice = expect(&mut socket, (1208, 7, 15)).await;
+    let _: pb::ServerSceneSyncDataNotice = expect(&mut socket, (1208, 7, 16)).await;
     write(
         &mut socket,
         (2315, 8, 4),
         pb::TransmitSceneReq { friend_id: 42 },
     )
     .await;
-    let teleported: pb::TransmitSceneRsp = expect(&mut socket, (2316, 8, 16)).await;
+    let teleported: pb::TransmitSceneRsp = expect(&mut socket, (2316, 8, 17)).await;
     assert_eq!((teleported.status, teleported.scene_id), (1, 1));
-    let _: pb::SceneDataNotice = expect(&mut socket, (1016, 8, 17)).await;
-    let _: pb::ServerSceneSyncDataNotice = expect(&mut socket, (1208, 8, 18)).await;
+    let _: pb::SceneDataNotice = expect(&mut socket, (1016, 8, 18)).await;
+    let _: pb::ServerSceneSyncDataNotice = expect(&mut socket, (1208, 8, 19)).await;
     write(
         &mut socket,
         (2511, 9, 5),
         pb::SceneTransmitReq { player_id: 42 },
     )
     .await;
-    let teleported: pb::SceneTransmitRsp = expect(&mut socket, (2512, 9, 19)).await;
+    let teleported: pb::SceneTransmitRsp = expect(&mut socket, (2512, 9, 20)).await;
     assert_eq!((teleported.status, teleported.scene_id), (1, 1));
-    let _: pb::SceneDataNotice = expect(&mut socket, (1016, 9, 20)).await;
-    let _: pb::ServerSceneSyncDataNotice = expect(&mut socket, (1208, 9, 21)).await;
+    let _: pb::SceneDataNotice = expect(&mut socket, (1016, 9, 21)).await;
+    let _: pb::ServerSceneSyncDataNotice = expect(&mut socket, (1208, 9, 22)).await;
     write(
         &mut socket,
         (1977, 10, 0),
         pb::MultipleActionAcceptReq::default(),
     )
     .await;
-    let rejected: pb::MultipleActionAcceptRsp = expect(&mut socket, (1978, 10, 22)).await;
+    let rejected: pb::MultipleActionAcceptRsp = expect(&mut socket, (1978, 10, 23)).await;
     assert_eq!(rejected.status, pb::StatusCode::Fail as i32);
     write(
         &mut socket,
@@ -1080,7 +1082,7 @@ async fn batch1_validates_seat_indexes_and_rehydrates_scene_entity_on_local_trav
         },
     )
     .await;
-    let ping: pb::PlayerPingRsp = expect(&mut socket, (1008, 10, 23)).await;
+    let ping: pb::PlayerPingRsp = expect(&mut socket, (1008, 10, 24)).await;
     assert_eq!(ping.client_time_ms, 111);
     server.stop().await;
 }

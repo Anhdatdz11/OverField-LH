@@ -352,6 +352,7 @@ pub fn classify_outcome(message: MsgId, status: i32) -> RpcOutcomeClass {
         | SEND_ACTION_NOTICE
         | CLAP_RESULT_NOTICE
         | THROW_DICE_NOTICE
+        | THROW_DICE_RESULT_NOTICE
         | ACTION_STUDY_NOTICE
         | SCENE_WEATHER_CHANGE_NOTICE
         | ACTIVITY_GIFT_DATA_NOTICE
@@ -408,6 +409,9 @@ pub fn classify_outcome(message: MsgId, status: i32) -> RpcOutcomeClass {
         | SERVER_SCENE_SYNC_DATA_NOTICE
         | CHARACTER_BP_BUY_NOTICE
         | PACK_NOTICE
+        | PET_WAREHOUSE_LIMIT_NOTICE
+        | ABYSS_SERVER_RANK_NOTICE
+        | COLLECT_MOON_INFO_UPDATE_NOTICE
         | PLAYER_UNLOCK_FUNCTION_NOTICE
         | CHARACTER_APPEARANCE_UPDATE_NOTICE
         | SCENE_GARDEN_FURNITURE_UPDATE_NOTICE

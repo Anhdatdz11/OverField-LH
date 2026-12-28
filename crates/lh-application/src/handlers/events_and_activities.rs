@@ -1004,6 +1004,11 @@ where
         ) {
             return Err(StoreError::MissingConfig.into());
         }
+        if req.pool_type == 4
+            && refresh_achieve_of_today(ctx.catalog, req.activity_id, client_sec) != Some(req.param)
+        {
+            return Err(DomainError::NotEligible.into());
+        }
         // Single unified claimed check matching any legacy `regular:{u32}:{achieve_id}` (including `regular:0:...`).
         let states = tx
             .list_activity_states_tx(ctx.player, req.activity_id)
@@ -3684,6 +3689,19 @@ pub async fn build_activity_quest_notice(
     Ok((!info.is_empty()).then_some(pb::ActivityQuestDataNotice { status: OK, info }))
 }
 
+/// The task of a daily refresh pool that is open today, the only one of its pool that can be claimed.
+fn refresh_achieve_of_today(
+    catalog: &lh_catalog::Catalog,
+    activity_id: u32,
+    client_seconds: i64,
+) -> Option<u32> {
+    let (start, _) = catalog.activity_window(activity_id)?;
+    catalog.activity_regular_refresh_achieve(
+        activity_id,
+        cn_day_number(client_seconds) - cn_day_number(start),
+    )
+}
+
 fn project_activity_regular(
     catalog: &lh_catalog::Catalog,
     activity_id: u32,
@@ -3712,17 +3730,14 @@ fn project_activity_regular(
                         .and_modify(|v| *v |= is_reward)
                         .or_insert(is_reward);
                 }
-                2 | 4 => {
-                    let is_reward = if real_pt == 4 {
-                        s.claimed && cn_day_number(s.updated_at) >= today
-                    } else {
-                        s.claimed
-                    };
+                2 => {
                     daily_refresh_map
                         .entry(achieve_id)
-                        .and_modify(|v| *v |= is_reward)
-                        .or_insert(is_reward);
+                        .and_modify(|v| *v |= s.claimed)
+                        .or_insert(s.claimed);
                 }
+                // Only the task of the day is shown, below.
+                4 => {}
                 _ => {
                     pool_map
                         .entry(achieve_id)
@@ -3734,6 +3749,10 @@ fn project_activity_regular(
     }
     for aid in catalog.activity_regular_daily_achieves(activity_id) {
         daily_map.entry(aid).or_insert(false);
+    }
+    // The client keeps no list of its own for this pool: SetRandomAchieveIDs shows what is sent here.
+    if let Some(aid) = refresh_achieve_of_today(catalog, activity_id, client_seconds) {
+        daily_refresh_map.insert(aid, is_regular_claimed_in_states(states, aid, Some(today)));
     }
     let to_vec = |map: BTreeMap<u32, bool>| {
         map.into_iter()

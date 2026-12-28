@@ -89,6 +89,8 @@ Mở lại những phần chưa chơi được và đếm đủ những nhiệm 
 - **Thuốc biến hình và trốn tìm** dùng được.
 - **Nhiều nhiệm vụ, thành tích và mục Battle Pass** từng đứng yên nay được đếm.
 
+**Đang xem trước:** [`W6.2.0 Preview`](https://github.com/Anhdatdz11/OverField-LH/releases/tag/W6.2.0-preview) có bản đồ kho báu, xếp hạng Vực Sâu và trò xúc xắc. Bản này chưa được chơi thử đầy đủ trong game.
+
 > [!IMPORTANT]
 > Dự án vẫn ở giai đoạn beta và chưa khớp hoàn toàn với máy chủ gốc. Một số nhóm thành tích và tính năng bạn bè chưa có.
 

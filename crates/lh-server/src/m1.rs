@@ -226,6 +226,13 @@ pub fn main_data(
         }),
         placed_characters: extras.placed_characters.clone(),
         pet_instance_id: extras.active_pet_instance_id,
+        // Per cent. Fatigue is not part of this project (owner's decision: chests and monsters
+        // stay as they are), so drops are always whole. Without this the phone shows the worst
+        // fatigue level (`UIMainSystem.GetDropRateToIndex`).
+        player_drop_rate_info: Some(pb::PlayerDropRateInfo {
+            kill_drop_rate: 100,
+            treasure_drop_rate: 100,
+        }),
         ..Default::default()
     })
 }

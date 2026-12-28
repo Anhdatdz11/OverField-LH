@@ -2288,6 +2288,7 @@ async fn cp4b_seeded_life_and_travel_keep_saved_quest_progress() {
         counters: fixture::RequestCounters::default(),
         response_sequence: 0,
         posters: Vec::new(),
+        pet_limit: 0,
     };
     let verified: pb::VerifyLoginTokenRsp = client
         .rpc(
@@ -2443,6 +2444,7 @@ async fn wave2d_pinned_fresh_boot_map_gather_and_make() {
         counters: fixture::RequestCounters::default(),
         response_sequence: 0,
         posters: Vec::new(),
+        pet_limit: 0,
     };
     let verified: pb::VerifyLoginTokenRsp = client
         .rpc(
@@ -3159,26 +3161,15 @@ async fn batch5_exploration_archaeology_moon_suppression_gomoku_and_abilities() 
         tx.adjust_stackable(PlayerId(42), 3704, 1, 1).await.unwrap();
         tx.commit().await.unwrap();
     }
-    // Passing a Shovel ID as treasure_id is rejected (F23); digging Treasure 3702 succeeds.
+    // A dig names one placed map, never an item. Digging itself is tested in `treasure_and_titles`.
     let bad_dig: pb::TreasureDigRsp = client
-        .rpc(
-            cmd::TREASURE_DIG_REQ,
-            cmd::TREASURE_DIG_RSP,
-            pb::TreasureDigReq { treasure_id: 3704 },
-        )
-        .await;
-    assert_eq!(bad_dig.status, pb::StatusCode::CfgNotFound as i32);
-
-    let dig: pb::TreasureDigRsp = client
         .rpc(
             cmd::TREASURE_DIG_REQ,
             cmd::TREASURE_DIG_RSP,
             pb::TreasureDigReq { treasure_id: 3702 },
         )
         .await;
-    assert_eq!(dig.status, OK);
-    assert!(dig.success);
-    assert_eq!(client.next().await.msg_id(), cmd::PACK_NOTICE);
+    assert_ne!(bad_dig.status, OK);
 
     let ill_rw: pb::TreasureIllustrationRewardRsp = client
         .rpc(

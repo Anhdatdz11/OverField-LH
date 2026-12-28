@@ -1,4 +1,5 @@
 use super::{rpc::update_appearance, *};
+mod anniversary;
 mod batch2_3;
 mod batch4_5;
 mod batch6;
@@ -18,6 +19,7 @@ mod repeated_requests;
 mod reward_and_progress_fixes;
 mod rift_and_food;
 mod star_tree_progress;
+mod treasure_and_titles;
 mod w3_3;
 mod w3_4;
 mod w3_5;
@@ -31,6 +33,7 @@ mod w4_6_runtime_fixes;
 mod w4_8_onboarding_and_gacha;
 mod w4_multiplayer;
 mod w6_1_fixes;
+mod w6_2_fixes;
 mod wiki_audit_rules;
 use crate::fixture::synthetic_canonical;
 use lh_application::canonical::{CanonicalImport, import_canonical};
@@ -270,6 +273,7 @@ struct Client {
     counters: fixture::RequestCounters,
     response_sequence: u32,
     posters: Vec<pb::PosterInstance>,
+    pet_limit: u32,
 }
 
 impl Client {
@@ -347,6 +351,11 @@ impl Client {
             let weather = self.next().await;
             assert_eq!(weather.msg_id(), cmd::SCENE_WEATHER_CHANGE_NOTICE);
         }
+        let pets = self.next().await;
+        assert_eq!(pets.msg_id(), cmd::PET_WAREHOUSE_LIMIT_NOTICE);
+        let pets: pb::PetWarehouseLimitNotice = pets.decode_message().unwrap();
+        assert_eq!(pets.status, OK);
+        self.pet_limit = pets.warehouse_limit;
         (packs, scene)
     }
 
@@ -518,6 +527,7 @@ async fn loopback_boot_mutations_and_appearance_echo_use_sqlite() {
         counters: fixture::RequestCounters::default(),
         response_sequence: 0,
         posters: Vec::new(),
+        pet_limit: 0,
     };
     let wrong: pb::VerifyLoginTokenRsp = client
         .rpc(
@@ -982,6 +992,7 @@ async fn boot_client(
         counters: fixture::RequestCounters::default(),
         response_sequence: 0,
         posters: Vec::new(),
+        pet_limit: 0,
     };
     let verified: pb::VerifyLoginTokenRsp = client
         .rpc(

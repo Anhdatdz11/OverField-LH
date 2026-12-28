@@ -10,7 +10,9 @@ use lh_application::{
             collect_activity_achieves_tx, resolve_active_battle_pass_tx,
         },
         exploration::gather_usage_wire,
-        item_ops::{BatchInventoryRepository, ITEM_ENERGY, ITEM_VITALITY, stack_detail},
+        item_ops::{
+            BatchInventoryRepository, ITEM_ENERGY, ITEM_GAME_COIN, ITEM_VITALITY, stack_detail,
+        },
         life_and_crafting::{build_life_skill_level_up_notice, settle_due_life_skills_tx},
         progression::{DailyTaskState, ProgressionRepository, ensure_daily_tasks_tx},
         world_and_scene::{SceneReader, SceneRepository},
@@ -27,6 +29,8 @@ use tokio_util::codec::Framed;
 
 /// The game day whose Boss Rush tickets were handed out.
 const BOSS_RUSH_TICKET_DAY: &str = "boss_rush_ticket_day";
+/// From when the wait for the next game coin counts, in Unix seconds.
+const GAME_COIN_SINCE: &str = "game_coin_since";
 
 #[derive(Default)]
 pub(super) struct Schedule {
@@ -167,6 +171,10 @@ pub(super) async fn advance(
         .archive_value(player, BOSS_RUSH_TICKET_DAY)
         .await?
         .and_then(|day| day.parse::<i64>().ok());
+    let coins_since = store
+        .archive_value(player, GAME_COIN_SINCE)
+        .await?
+        .and_then(|since| since.parse::<i64>().ok());
     let mut tx = store.begin().await?;
     let (previous, now) = tx
         .timeline_checkpoint(player, clock.host_ms, clock.inherit_saved_login)
@@ -272,6 +280,38 @@ pub(super) async fn advance(
             clock.host_ms,
         )
         .await?;
+    }
+    // Item 117: one coin every three hours (`GameCoinTimeRecover`), none at the limit
+    // (`GameCoinMax`). A player starts with `GameCoinIni`; saves from before this rule get it once.
+    if let (Some(max), Some(interval)) = (
+        catalog.global_config_u32("GameCoinMax"),
+        catalog.global_config_u32("GameCoinTimeRecover"),
+    ) {
+        let balance = tx.stackable_balance(player, ITEM_GAME_COIN).await?;
+        let (amount, since) = match coins_since {
+            Some(since) => compute_time_recovery(balance, max.into(), since, now, interval.into()),
+            None => {
+                let first = catalog.global_config_u32("GameCoinIni").unwrap_or(0);
+                (balance.max(first.into()), now)
+            }
+        };
+        if amount > balance {
+            let tag = catalog
+                .item_tag(ITEM_GAME_COIN)
+                .and_then(|value| u32::try_from(value).ok())
+                .unwrap_or(0);
+            let balance = tx
+                .adjust_stackable(player, ITEM_GAME_COIN, tag, amount - balance)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("invalid game coin balance"))?;
+            changes
+                .items
+                .push(stack_detail(catalog, ITEM_GAME_COIN, balance));
+        }
+        if coins_since != Some(since) {
+            tx.set_archive(player, GAME_COIN_SINCE, &since.to_string(), clock.host_ms)
+                .await?;
+        }
     }
     if day_changed {
         changes.new_miracles = true;

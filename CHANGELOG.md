@@ -4,6 +4,31 @@ All notable changes to OverField-LH-Core are documented in this file.
 
 Versions follow `W<generation>.<update>.<patch>`: the first number changes when the core is renewed, `W6.x.0` is a large update or fix, `W6.x.y` is a hotfix or small patch for it. The leading `W` is required, because the Launcher compares it when it decides which version is newer.
 
+## [W6.2.0-preview] - 2026-12-28
+
+A preview: the automatic tests pass, but most of it has not been played in the real game yet.
+
+### Added
+- **Treasure maps** lead to a real place. Each map you own points at one gathering point in a world you have opened, and digging there gives furniture fragments, utensil fragments or a book chapter, or only rubble when nothing is found. A dig always uses up its map. How the original server chose places and amounts is not known. In this project the place and the kind of find are random, a normal map gives 2 fragments and an advanced one 12, and a chapter always comes alone.
+- **Abyss ranking and titles:** the first 50 of the highest difficulty wear a title beside their name, which can be hidden in the settings. The players of the original server are gone, so only players of your own server are ranked.
+- **Dice:** players who stand together and throw within five seconds of the first throw play one game. The most pips win, and equal pips are a draw. The game does not say how long a round lasts or who wins, so both are the project's own rules.
+- **Anniversary shop:** its activities are open again until the end of 2028: ten sign-in days with 50 coins in all, and one named monster a day for 10 coins. The game checks the date of the shop page on its own, so the page also needs a mod, which is not released yet.
+
+### Fixed
+- **Gomoku** against the computer gives its reward for game coins: once for each coin, for at most three.
+- **Game coins** come back: six the first time, then one every three hours while you have fewer than six.
+- **Picking up single drops** no longer takes the wrong item, or none, after the first pick.
+- **The first find of a gathering item** shows its reward window again. Later finds do not.
+- **Pets:** the game no longer says that the pet bag is full before the first catch.
+- **Chests that are already empty** disappear instead of answering with an error each time.
+- **Challenges in the world:** when the server refuses one, the game ends it, so the others can be started again.
+- **The phone** no longer shows the lowest drop rate. Drops themselves have not changed.
+- **Server log:** the count of small moons you collected was written down as a server error although it had worked.
+
+### Known limitations
+- Saves get one new table. W6.1.0 can still open them.
+- Other players in a room do not see your potion effects.
+
 ## [W6.1.0] - 2026-12-28
 
 ### Changed

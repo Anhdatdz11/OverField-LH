@@ -66,6 +66,7 @@ pub(super) async fn join_local(address: std::net::SocketAddr, uid: &str) -> Clie
         counters: fixture::RequestCounters::default(),
         response_sequence: 0,
         posters: Vec::new(),
+        pet_limit: 0,
     };
     let verify: pb::VerifyLoginTokenRsp = client
         .rpc(
@@ -257,6 +258,7 @@ async fn n02_broadcast_lag_recovers_room_and_social_state() {
         hub: hub.clone(),
         directory,
         events: events_tx.clone(),
+        dice: Default::default(),
     };
     let room = lh_domain::scene::SceneRoom {
         scene_id: GardenChannel::SCENE.0,

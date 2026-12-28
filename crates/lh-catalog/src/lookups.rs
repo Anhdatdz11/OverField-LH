@@ -1183,16 +1183,8 @@ impl Catalog {
             let Some(shop_id) = u32_field(bp_row, "shop_i_d").filter(|&id| id != 0) else {
                 continue;
             };
-            let start = row
-                .get("opening_time")
-                .and_then(Value::as_str)
-                .and_then(parse_cn_datetime)
-                .unwrap_or(0);
-            let end = row
-                .get("closing_time")
-                .and_then(Value::as_str)
-                .and_then(parse_cn_datetime)
-                .unwrap_or(0);
+            let (start, end) = activity_times(row);
+            let (start, end) = (start.unwrap_or(0), end.unwrap_or(0));
             by_bp.insert(bp_id, (bp_id, act_id, shop_id, start, end));
         }
         if by_bp.is_empty() {
@@ -3192,6 +3184,18 @@ impl Catalog {
         self.resolve_gather_entry(scene_id, point, reward_hint, false)
     }
 
+    /// All gathering points of a scene.
+    pub fn scene_gather_indices(&self, scene_id: u32) -> Vec<u32> {
+        let Some(asset) = self.scene_asset(scene_id) else {
+            return Vec::new();
+        };
+        array_field(asset, "GatherPointSetInfo")
+            .flat_map(|grid| array_field(grid, "GatherPointSets"))
+            .flat_map(|cell| array_field(cell, "LifeGatherPointers"))
+            .filter_map(|point| u32_field(point, "Index"))
+            .collect()
+    }
+
     pub fn dungeon_gather_reward(
         &self,
         dungeon_id: u32,
@@ -4382,14 +4386,7 @@ impl Catalog {
                 continue;
             };
             let act_type = u32_field(row, "new_activity_type").unwrap_or(0);
-            let start = row
-                .get("opening_time")
-                .and_then(Value::as_str)
-                .and_then(parse_cn_datetime);
-            let end = row
-                .get("closing_time")
-                .and_then(Value::as_str)
-                .and_then(parse_cn_datetime);
+            let (start, end) = activity_times(row);
             // Sign-In templates (`2001`/`2003`) lack dates and must not activate;
             // permanent non-sign activities (`4008 每日甜点补给`, `3001 新手礼包`) remain always active.
             let is_open = match (start, end) {
@@ -4412,15 +4409,8 @@ impl Catalog {
                 .find(|r| u32_field(r, "activity_i_d") == Some(activity_id))
         })?;
         let act_type = u32_field(row, "new_activity_type").unwrap_or(0);
-        let start = row
-            .get("opening_time")
-            .and_then(Value::as_str)
-            .and_then(parse_cn_datetime);
-        let end = row
-            .get("closing_time")
-            .and_then(Value::as_str)
-            .and_then(parse_cn_datetime)
-            .unwrap_or(0);
+        let (start, end) = activity_times(row);
+        let end = end.unwrap_or(0);
         match start {
             Some(s) => Some((s, end)),
             None if !matches!(act_type, 1 | 14) => Some((0, end)),
@@ -4444,7 +4434,7 @@ impl Catalog {
 
     /// Every capsule machine of the game stays open. The latest dated instance owns each pool.
     pub fn active_turntable_activities(&self, client_seconds: i64) -> Vec<(u32, u32, i64, i64)> {
-        const CLOSE: i64 = 1_861_891_199; // 2028-12-31 23:59:59 UTC+8
+        const CLOSE: i64 = REOPENED_UNTIL;
         if client_seconds > CLOSE {
             return Vec::new();
         }
@@ -4545,16 +4535,8 @@ impl Catalog {
             if self.row(table, section, cfg_id).is_none() {
                 continue;
             }
-            let start = row
-                .get("opening_time")
-                .and_then(Value::as_str)
-                .and_then(parse_cn_datetime)
-                .unwrap_or(0);
-            let end = row
-                .get("closing_time")
-                .and_then(Value::as_str)
-                .and_then(parse_cn_datetime)
-                .unwrap_or(0);
+            let (start, end) = activity_times(row);
+            let (start, end) = (start.unwrap_or(0), end.unwrap_or(0));
             if (start == 0 && end == 0)
                 || (client_seconds >= start && (end == 0 || client_seconds <= end))
             {
@@ -4624,8 +4606,22 @@ impl Catalog {
             .collect()
     }
 
-    pub fn activity_regular_daily_refresh_achieves(&self, activity_id: u32) -> Vec<u32> {
-        self.activity_regular_pool_achieves(activity_id, 4)
+    /// The one task of a daily refresh pool that is open `days_open` days after its activity started. The
+    /// items are numbered by `days` from 1; after the last one the list starts over.
+    pub fn activity_regular_refresh_achieve(
+        &self,
+        activity_id: u32,
+        days_open: i64,
+    ) -> Option<u32> {
+        let row = self.activity_regular_row(activity_id)?;
+        let pool_id = u32_field(row, "daily_refresh_pool_i_d")?;
+        let pool = self.row("ActivityRegular", "activity_regular_pool", pool_id)?;
+        let items = || array_field(pool, "activity_regular_pool_item");
+        let length = items().filter_map(|e| u32_field(e, "days")).max()?;
+        let day = days_open.rem_euclid(i64::from(length)) + 1;
+        items()
+            .find(|e| u32_field(e, "days").map(i64::from) == Some(day))
+            .and_then(|e| u32_field(e, "achieve_i_d"))
     }
 
     pub fn is_daily_regular_achieve(&self, achieve_id: u32) -> bool {
@@ -4705,16 +4701,8 @@ impl Catalog {
             if self.row("ActivityGift", "activity_gift", cfg_id).is_none() {
                 continue;
             }
-            let start = row
-                .get("opening_time")
-                .and_then(Value::as_str)
-                .and_then(parse_cn_datetime)
-                .unwrap_or(0);
-            let end = row
-                .get("closing_time")
-                .and_then(Value::as_str)
-                .and_then(parse_cn_datetime)
-                .unwrap_or(0);
+            let (start, end) = activity_times(row);
+            let (start, end) = (start.unwrap_or(0), end.unwrap_or(0));
             if (start == 0 && end == 0)
                 || (client_seconds >= start && (end == 0 || client_seconds <= end))
             {
@@ -5024,8 +5012,34 @@ impl Catalog {
             .collect()
     }
 
-    pub fn treasure_row(&self, treasure_id: u32) -> Option<&Value> {
-        self.row("Treasure", "treasure", treasure_id)
+    /// Items that are treasure maps (bag tag 53).
+    pub fn treasure_map_items(&self) -> Vec<u32> {
+        self.rows("Item", "item")
+            .iter()
+            .filter(|row| u32_field(row, "new_bag_item_tag") == Some(53))
+            .filter_map(|row| u32_field(row, "i_d"))
+            .collect()
+    }
+
+    /// Open-world scenes that a treasure map may lead to: the ones the client lets this player
+    /// enter (`SceneConfigData.IsUnLock`). It opens a scene by a finished quest (type 4) or by one
+    /// that has started (type 5); no open-world scene of this data uses another type.
+    /// `quests` holds the status of every quest of the player.
+    pub fn treasure_map_scenes(&self, quests: &BTreeMap<u32, i32>) -> Vec<u32> {
+        self.rows("Scene", "scene")
+            .iter()
+            .filter_map(|row| {
+                let id = u32_field(row, "i_d").filter(|&id| self.is_public_scene(id))?;
+                let needed = match u32_field(row, "new_scene_unlock_type") {
+                    Some(4) => 3,
+                    Some(5) => 1,
+                    None => return Some(id),
+                    Some(_) => return None,
+                };
+                let status = quests.get(&u32_field(row, "para1")?).copied();
+                (status.unwrap_or(0) >= needed).then_some(id)
+            })
+            .collect()
     }
 
     pub fn restaurant_dungeon_by_activity(&self, activity_id: u32) -> Option<&Value> {
@@ -6830,6 +6844,36 @@ pub fn rolling_cn_month_window(client_seconds: i64) -> (i64, i64) {
     let open = days_from_civil(year, month, 1) * 86_400 - 28_800;
     let close = (days_from_civil(year, month, last_day) + 1) * 86_400 - 1 - 28_800;
     (open, close)
+}
+
+/// 2028-12-31 23:59:59 UTC+8, the same for everything the owner reopened.
+const REOPENED_UNTIL: i64 = 1_861_891_199;
+
+/// Activities the owner reopened (28/12/2026) after the game ended, with a new opening time if they need
+/// one. They belong to the anniversary shop 20100 (`Shop.info`, closed 2026-04-12), the only place that
+/// sells its two outfits:
+/// - 260326022, the shop itself. The game checks the date of a shop on its own, so players also need the
+///   mod that reopens it; the server only stops saying it is closed.
+/// - 260326130, one named monster a day for 10 anniversary coins (item 134).
+/// - 260326100, ten sign-in days with 50 coins in all. It counts login days since its opening, so the old
+///   date would hand a long-time player all ten days at once.
+const REOPENED: [(u32, Option<i64>); 3] = [
+    (260_326_022, None),
+    (260_326_130, None),
+    (260_326_100, Some(1_798_405_200)), // 2026-12-28 05:00 UTC+8
+];
+
+/// Opening and closing time of an `Activity.activity` row.
+fn activity_times(row: &Value) -> (Option<i64>, Option<i64>) {
+    let time = |key: &str| row[key].as_str().and_then(parse_cn_datetime);
+    let (start, end) = (time("opening_time"), time("closing_time"));
+    match REOPENED
+        .iter()
+        .find(|(id, _)| u32_field(row, "i_d") == Some(*id))
+    {
+        Some(&(_, reopened)) => (reopened.or(start), Some(REOPENED_UNTIL)),
+        None => (start, end),
+    }
 }
 
 pub fn parse_cn_datetime(text: &str) -> Option<i64> {

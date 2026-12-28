@@ -32,6 +32,7 @@ async fn boot_w45(address: std::net::SocketAddr, uid: &str, token: &str) -> Clie
         counters: fixture::RequestCounters::default(),
         response_sequence: 0,
         posters: Vec::new(),
+        pet_limit: 0,
     };
     let v: pb::VerifyLoginTokenRsp = client
         .rpc(

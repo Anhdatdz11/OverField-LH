@@ -310,6 +310,7 @@ impl SqliteStore {
         .fetch_all(&mut *tx)
         .await
         .map_err(backend)?;
+        let treasure_maps = crate::item_ops::load_treasure_maps(&mut tx, id).await?;
         let onboarding_origin: Option<String> =
             sqlx::query_scalar("SELECT origin FROM player_onboarding WHERE player_id = ?")
                 .bind(id.0)
@@ -340,6 +341,7 @@ impl SqliteStore {
             placed_characters,
             furniture_in_use: furniture_in_use.into_iter().collect(),
             onboarding_origin,
+            treasure_maps,
         })
     }
 

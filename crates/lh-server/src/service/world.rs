@@ -44,6 +44,7 @@ pub(super) struct World {
     pub(super) hub: super::multiplayer::ChannelHub,
     pub directory: Directory,
     pub events: broadcast::Sender<SceneEvent>,
+    pub(super) dice: super::dice::DiceTable,
 }
 
 #[derive(Clone)]
@@ -151,6 +152,37 @@ impl World {
         }
     }
 
+    /// Shows a changed Abyss title to the room and returns the place for the player's own notice.
+    pub(super) async fn refresh_abyss_title(
+        &self,
+        store: &SqliteStore,
+        catalog: &lh_catalog::Catalog,
+        now_secs: i64,
+        session: u64,
+        presence: &mut Presence,
+    ) -> Result<Option<u32>> {
+        let player = presence.member.player;
+        let rank = lh_application::abyss_rank::title_rank(store, catalog, player, now_secs).await?;
+        let Some(avatar) = presence.member.avatar.as_mut() else {
+            return Ok(None);
+        };
+        if avatar.abyss_rank == rank {
+            return Ok(None);
+        }
+        avatar.abyss_rank = rank;
+        self.directory
+            .enter(session, presence.member.clone())
+            .await?;
+        if !presence.in_dungeon {
+            self.entity(
+                session,
+                &presence.member,
+                pb::SceneActionType::UpdateAbyssRank,
+            );
+        }
+        Ok(Some(rank))
+    }
+
     pub(super) async fn prepare(
         &self,
         ctx: &WorldContext<'_>,
@@ -164,6 +196,11 @@ impl World {
         apply_pose(avatar.as_mut(), pose);
         let catalog = ctx.mode.catalog()?;
         let now_secs = ctx.clock.unix_seconds();
+        if let Some(avatar) = avatar.as_mut() {
+            avatar.abyss_rank =
+                lh_application::abyss_rank::title_rank(ctx.store, catalog, ctx.player, now_secs)
+                    .await?;
+        }
         let camp_fires = ctx
             .store
             .list_room_campfires(room.scene_id, room.channel_id, now_secs)
@@ -597,6 +634,33 @@ impl World {
             .collect();
         Ok(())
     }
+}
+
+fn report_dice(
+    ctx: &WorldContext<'_>,
+    world: &World,
+    presence: &Presence,
+    req: &pb::ThrowDiceReq,
+) -> Result<()> {
+    let Some(at) = req.position.as_ref().map(vector_meters) else {
+        return Ok(());
+    };
+    let radius = ctx.mode.catalog()?.global_config_u32("DiceDetectionRadius");
+    let avatar = presence.member.avatar.as_ref();
+    let throw = super::dice::Throw {
+        player: presence.member.player,
+        name: avatar.map_or_else(String::new, |avatar| avatar.player_name.clone()),
+        dice_id: req.dice_id,
+        pips: req.pips.min(6),
+    };
+    world.dice.report(
+        &world.events,
+        presence.member.room,
+        at,
+        radius.unwrap_or(10).into(),
+        throw,
+    );
+    Ok(())
 }
 
 fn vector_meters(v: &pb::Vector3) -> [f64; 3] {
@@ -1392,6 +1456,9 @@ pub(super) async fn dispatch(
         };
         let out = match WorldArchive.handle(&context, &command).await {
             Ok(result) => {
+                if input.msg_id() == cmd::THROW_DICE_REQ && !presence.in_dungeon {
+                    report_dice(ctx, world, presence, &input.decode_message()?)?;
+                }
                 let mut frames = vec![reply.encoded(
                     result.reply.msg_id,
                     result.reply.status,

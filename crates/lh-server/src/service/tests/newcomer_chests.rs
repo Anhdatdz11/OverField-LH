@@ -40,6 +40,7 @@ async fn boot_account(
         counters: fixture::RequestCounters::default(),
         response_sequence: 0,
         posters: Vec::new(),
+        pet_limit: 0,
     };
     let verified: pb::VerifyLoginTokenRsp = client
         .rpc(
@@ -1035,7 +1036,7 @@ async fn opened_chests_stay_opened_on_the_game_catalog() {
                 },
             )
             .await;
-            assert_eq!(blocked.status, pb::StatusCode::AlreadyGotReward as i32);
+            assert_eq!(blocked.status, pb::StatusCode::TreasureBoxNotExist as i32);
         }
         let (open_4, _): (pb::TreasureBoxOpenRsp, Vec<Frame>) = send_collecting(
             &mut client_ai,

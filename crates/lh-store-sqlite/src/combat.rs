@@ -290,6 +290,7 @@ impl CombatDungeonReader for SqliteStore {
                     name: player.name,
                     level: player.level,
                     head: player.head_id,
+                    hides_rank: player.hide_value.bits() & lh_domain::HideFlags::ABYSS_RANK != 0,
                 },
                 self.load_abyss_season(PlayerId(id), season).await?,
             ));
