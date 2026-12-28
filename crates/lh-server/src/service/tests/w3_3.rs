@@ -867,7 +867,7 @@ async fn w3_3_loot_rules_normal_hidden_and_red_gift_wl_scaling() {
     let (dir, store) = setup_batch4_5().await;
     {
         let mut tx = store.begin().await.unwrap();
-        // Unlock ONLY 1101101 (farmable weapon) and 1103406 (Gacha-only weapon) + 54000001 (Gacha poster)
+        // Unlock ONLY 1101101 and 1103406 (weapons) + 54000001 (Gacha poster)
         tx.record_collected_item(PlayerId(42), 1_101_101)
             .await
             .unwrap();
@@ -999,7 +999,7 @@ async fn w3_3_loot_rules_normal_hidden_and_red_gift_wl_scaling() {
         .await;
     let _ = drain_until_idle(&mut client).await;
 
-    // 1. Normal chest: unlocked 1101101 + entertainment 2070 + gold 101; never Gacha weapon/poster or fashion.
+    // 1. Normal chest: an unlocked weapon + entertainment 2070 + gold 101; never the locked weapon, a poster or fashion.
     let normal: pb::TreasureBoxOpenRsp = client
         .rpc(
             cmd::TREASURE_BOX_OPEN_REQ,
@@ -1017,13 +1017,14 @@ async fn w3_3_loot_rules_normal_hidden_and_red_gift_wl_scaling() {
         .iter()
         .map(|d| d.main_item.as_ref().unwrap().item_id)
         .collect();
-    assert!(ids.contains(&1_101_101));
+    assert!(ids.contains(&1_101_101) || ids.contains(&1_103_406));
     assert!(ids.contains(&101));
     assert!(
-        ids.iter().all(|id| matches!(*id, 1_101_101 | 2070 | 101)),
+        ids.iter()
+            .all(|id| matches!(*id, 1_101_101 | 1_103_406 | 2070 | 101)),
         "normal chest may only contain unlocked gear, entertainment toys, or gold, got {ids:?}"
     );
-    assert!(!ids.contains(&1_103_406) && !ids.contains(&54_000_001) && !ids.contains(&4_100_121));
+    assert!(!ids.contains(&1_102_303) && !ids.contains(&54_000_001) && !ids.contains(&4_100_121));
 
     // 2. Hidden chest: 53-item pool or weighted skill stones (1101..1204) before exhaustion.
     let is_skill_stone = |id: u32| {

@@ -105,12 +105,26 @@ pub async fn send_birthday_mail_tx<R: AccountSocialRepository>(
     if items.is_empty() || mails.iter().any(|mail| mail.model_id == BIRTHDAY_MAIL) {
         return Ok(false);
     }
+    send_system_mail_tx(tx, player, &mails, BIRTHDAY_MAIL, template, items, now_secs).await?;
+    Ok(true)
+}
+
+/// Puts a mail of the game's own templates into the player's box, next to the `mails` in it.
+pub(crate) async fn send_system_mail_tx<R: AccountSocialRepository>(
+    tx: &mut R,
+    player: PlayerId,
+    mails: &[MailRow],
+    model_id: u32,
+    template: lh_catalog::MailTemplate,
+    items: Vec<(u32, i64)>,
+    now_secs: i64,
+) -> Result<(), StoreError> {
     let mail_id = mails.iter().map(|mail| mail.mail_id).max().unwrap_or(0) + 1;
     tx.insert_mail_tx(
         player,
         &MailRow {
             mail_id,
-            model_id: BIRTHDAY_MAIL,
+            model_id,
             mail_state: pb::MailState::Unread as i32,
             sender: template.sender,
             send_time: now_secs,
@@ -127,8 +141,7 @@ pub async fn send_birthday_mail_tx<R: AccountSocialRepository>(
             deleted: false,
         },
     )
-    .await?;
-    Ok(true)
+    .await
 }
 
 impl<S> SubsystemHandler<S> for AccountAndSocial
@@ -320,11 +333,8 @@ where
             grant_items(&mut tx, ctx.catalog, ctx.player, &claim_pairs).await?
         };
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let remaining: Vec<pb::MailBriefData> = mails
             .iter()
             .filter(|m| !m.deleted)
@@ -421,11 +431,8 @@ where
             super::item_ops::grant_gear(&mut tx, ctx.player, &gear, &mut grant).await?;
         }
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::UseRedemptionCodeRsp {
             status: OK,
             code: code.clone(),

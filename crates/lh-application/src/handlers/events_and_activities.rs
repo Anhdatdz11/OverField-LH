@@ -351,9 +351,6 @@ where
     S: UnitOfWork,
 {
     let events = crate::handlers::item_ops::item_received_events(grant);
-    if events.is_empty() {
-        return Ok(crate::progress_engine::Delta::default());
-    }
     crate::progress_engine::consume(tx, ctx, ctx.request_key, events).await
 }
 

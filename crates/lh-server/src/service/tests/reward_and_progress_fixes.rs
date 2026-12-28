@@ -50,6 +50,11 @@ impl TestClock {
             tick_ms: AtomicU64::new(0),
         }
     }
+
+    pub(super) fn pass(&self, millis: u32) {
+        self.unix_ms.fetch_add(millis.into(), Ordering::SeqCst);
+        self.tick_ms.fetch_add(millis.into(), Ordering::SeqCst);
+    }
 }
 
 impl Clock for TestClock {

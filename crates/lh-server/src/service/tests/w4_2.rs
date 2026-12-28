@@ -1018,15 +1018,18 @@ fn w4_2_pinned_cn_catalog_full_dungeon_coin_chest_gather_chair_turntable_audit()
     }
     assert_eq!(gather_points, 1283);
 
-    // 5. Turntable 7024 (260514013) excluded -> 24 machines
+    // 5. All 28 capsule machines, each in its latest run
     let dec17 = lh_catalog::parse_cn_datetime("2026-12-17 12:00:00").unwrap();
     let machines = catalog.active_turntable_activities(dec17);
-    assert_eq!(machines.len(), 24);
-    assert!(
-        machines
-            .iter()
-            .all(|(id, cfg, _, _)| *cfg != 7024 && *id != 260514013)
-    );
+    assert_eq!(machines.len(), 28);
+    for run in [
+        (260_715_017, 7003),
+        (260_715_012, 7016),
+        (260_715_013, 7017),
+        (260_514_013, 7024),
+    ] {
+        assert!(machines.iter().any(|m| (m.0, m.1) == run), "{run:?}");
+    }
 
     // 6. Active HomeStage on 2026-12-17 resolves Christmas and validates sofa 30004
     let theme_path = catalog.active_home_stage_theme(dec17).unwrap();

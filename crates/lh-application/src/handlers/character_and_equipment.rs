@@ -1441,12 +1441,9 @@ where
                     )
                     .await?;
                     let events = crate::handlers::item_ops::item_received_events(&grant);
-                    let progress = if events.is_empty() {
-                        Default::default()
-                    } else {
+                    let progress =
                         crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events)
-                            .await?
-                    };
+                            .await?;
                     Ok((grant, progress))
                 }
                 .await;
@@ -1539,12 +1536,9 @@ where
                     )
                     .await?;
                     let events = crate::handlers::item_ops::item_received_events(&grant);
-                    let progress = if events.is_empty() {
-                        Default::default()
-                    } else {
+                    let progress =
                         crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events)
-                            .await?
-                    };
+                            .await?;
                     Ok((grant, progress))
                 }
                 .await;
@@ -1643,7 +1637,7 @@ where
                     )
                     .await?
                     {
-                        return Ok((rsp, Vec::new()));
+                        return Ok((rsp, Vec::new(), Default::default()));
                     }
                     let mut gear = tx.load_all_gear_map(ctx.player).await?;
                     let mut w = gear
@@ -1748,18 +1742,22 @@ where
                         inscriptions,
                         items: Vec::new(),
                     };
+                    let progress =
+                        crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, Vec::new())
+                            .await?;
                     let rsp = record(&mut tx, ctx.player, ctx.request_key, rsp).await?;
-                    Ok((rsp, items))
+                    Ok((rsp, items, progress))
                 }
                 .await;
                 match finish(tx, res).await {
-                    Ok((rsp, items)) => {
+                    Ok((rsp, items, progress)) => {
                         let mut out = HandlerOutput::reply(OutboundCommand::message(
                             cmd::WEAPON_INSCRIPTION_INLAID_RSP,
                             OK,
                             &rsp,
                         ));
                         push_pack_notice(&mut out, items, false);
+                        crate::progress_engine::publish(&mut out, progress);
                         Ok(out)
                     }
                     Err(e) => {

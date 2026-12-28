@@ -270,7 +270,7 @@ pub(super) fn batch4_5_catalog(root: &Path) -> VerifiedCatalog {
     add(
         "data/BossRush.json",
         json!({
-            "boss_rush_season": {"datas": [{"i_d": 1001, "season_stage": 1, "season_achieve": 1}]},
+            "boss_rush_season": {"datas": [{"i_d": 1001, "season_stage": 1, "season_achieve": 1, "battle_time": 3600}]},
             "boss_rush_stage": {
                 "datas": [{
                     "i_d": 1,
@@ -1033,7 +1033,7 @@ async fn batch4_combat_dungeon_abyss_bossrush_and_online_rejections() {
     assert_eq!(abyss_rw.status, OK);
     assert_eq!(client.next().await.msg_id(), cmd::PACK_NOTICE);
 
-    // 4. Solo BossRush: cross-stage character lockout & score clamping & 2701 reopen overlay
+    // 4. Solo BossRush: one challenge with several teams, each character once, and 2701 after reopen
     let br_start: pb::BossRushStartChallengeRsp = client
         .rpc(
             cmd::BOSS_RUSH_START_CHALLENGE_REQ,
@@ -1074,15 +1074,15 @@ async fn batch4_combat_dungeon_abyss_bossrush_and_online_rejections() {
             pb::BossRushLeaveStageReq {
                 season_id: 1001,
                 win: true,
-                total_damage_hp: 999_999_999,
+                total_damage_hp: 100_000,
                 battle_info: Some(pb::BossRushStageBattleInfo {
-                    stage_index: 0,
+                    stage_index: 1,
                     ..Default::default()
                 }),
             },
         )
         .await;
-    assert_ne!(rejected.status, OK);
+    assert_ne!(rejected.status, OK, "another stage");
     tokio::time::sleep(std::time::Duration::from_millis(15)).await;
     let br_leave: pb::BossRushLeaveStageRsp = client
         .rpc(
@@ -1103,7 +1103,7 @@ async fn batch4_combat_dungeon_abyss_bossrush_and_online_rejections() {
     assert_eq!(br_leave.status, OK);
     assert_eq!(br_leave.stage_best_score, 100_000);
 
-    // Stage 1 CANNOT reuse character 101 locked by Stage 0
+    // The won challenge is over, so character 101 may fight again, but once per challenge.
     let br_start1: pb::BossRushStartChallengeRsp = client
         .rpc(
             cmd::BOSS_RUSH_START_CHALLENGE_REQ,
@@ -1116,7 +1116,7 @@ async fn batch4_combat_dungeon_abyss_bossrush_and_online_rejections() {
         .await;
     assert_eq!(br_start1.status, OK);
 
-    let br_lockout: pb::BossRushEnterStageRsp = client
+    let br_again: pb::BossRushEnterStageRsp = client
         .rpc(
             cmd::BOSS_RUSH_ENTER_STAGE_REQ,
             cmd::BOSS_RUSH_ENTER_STAGE_RSP,
@@ -1126,7 +1126,7 @@ async fn batch4_combat_dungeon_abyss_bossrush_and_online_rejections() {
             },
         )
         .await;
-    assert_eq!(br_lockout.status, pb::StatusCode::Fail as i32);
+    assert_eq!(br_again.status, OK);
 
     let br_term: pb::BossRushTerminateChallengeRsp = client
         .rpc(
@@ -1402,7 +1402,9 @@ async fn batch4_combat_dungeon_abyss_bossrush_and_online_rejections() {
     assert_eq!(br2.status, OK);
     let info = br2.info.expect("BossRush season 1001 overlaid");
     assert_eq!(info.best_total_score, 100_000);
-    assert_eq!(info.used_characters, vec![101]);
+    assert_eq!(info.current_stage_index, -1);
+    assert!(info.used_characters.is_empty(), "no challenge is running");
+    assert_eq!(info.stage_infos[0].teams[0].characters, vec![101]);
 
     let view2: pb::DungeonViewRsp = client2
         .rpc(
@@ -2565,9 +2567,20 @@ async fn wave2d_pinned_fresh_boot_map_gather_and_make() {
                 }));
                 continue;
             }
+            // The wish fragments of a gathering come after its own reward.
+            if frame.msg_id() == cmd::PACK_NOTICE {
+                let pack: pb::PackNotice = frame.decode_message().unwrap();
+                assert!(
+                    pack.items
+                        .iter()
+                        .all(|detail| detail.main_item.as_ref().unwrap().item_id == 124)
+                );
+                continue;
+            }
             if matches!(
                 frame.msg_id(),
                 cmd::ACHIEVE_NOTICE
+                    | cmd::MOON_QUEST_GAME_PLAY_REWARD_NOTICE
                     | cmd::ACHIEVE_FINISH_NOTICE
                     | cmd::ACTIVITY_CHANGE_NOTICE
                     | cmd::ACTIVITY_QUEST_DATA_NOTICE
@@ -2594,6 +2607,10 @@ async fn wave2d_pinned_fresh_boot_map_gather_and_make() {
         }
     }
 
+    let fragments = store
+        .read_test_stackable_balance(player, 124)
+        .await
+        .unwrap();
     for (index, reward, item) in [
         (298_531_613, 100_100_003, 20_100_003),
         (1_284_465_289, 200_000_101, 20_200_001),
@@ -2616,6 +2633,14 @@ async fn wave2d_pinned_fresh_boot_map_gather_and_make() {
         assert_eq!(gathered.status, OK);
         assert_pack_balance(&client.pack_notice().await, item, 1);
     }
+    assert_eq!(
+        store
+            .read_test_stackable_balance(player, 124)
+            .await
+            .unwrap(),
+        fragments + 5 * 50,
+        "picking on the beach is two tasks at once: `MoonQuest_Tips1104` and `1110`"
+    );
 
     let transfer: pb::ChangeSceneChannelRsp = rpc_after_achieve_notices(
         &mut client,
@@ -2752,6 +2777,20 @@ async fn wave2d_pinned_fresh_boot_map_gather_and_make() {
     assert_pack_balance(&pack, 5_012_002, 1);
     assert_eq!(client.next().await.msg_id(), cmd::LIFE_PROFICIENCY_NOTICE);
     assert_eq!(client.next().await.msg_id(), cmd::LIFE_ACHIEVE_NOTICE);
+    // The client asks for season 0 and opens the mode only when the answer names a season.
+    let asked = store.utc_now().await.unwrap();
+    let rush: pb::BossRushInfoRsp = rpc_after_achieve_notices(
+        &mut client,
+        cmd::BOSS_RUSH_INFO_REQ,
+        cmd::BOSS_RUSH_INFO_RSP,
+        pb::BossRushInfoReq { season_id: 0 },
+    )
+    .await;
+    assert_eq!(rush.status, OK);
+    let info = rush.info.unwrap_or_else(|| panic!("no season at {asked}"));
+    assert!((1_001..=1_014).contains(&info.season_id));
+    assert!(info.start_time > 0 && info.current_stage_index == -1);
+
     drop(client);
     shutdown.cancel();
     task.await.unwrap();

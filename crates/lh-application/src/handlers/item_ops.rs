@@ -4,7 +4,7 @@ use crate::{
     state::Gear,
 };
 use lh_catalog::Catalog;
-use lh_domain::{DomainError, progression::apply_player_exp};
+use lh_domain::{DomainError, progress_fact::spending_condition, progression::apply_player_exp};
 use lh_proto::pb::{self, EBagItemTag as Tag, item_info::Item};
 use lh_types::{MsgId, PlayerId};
 use serde_json::{Value, json};
@@ -174,6 +174,12 @@ pub trait BatchInventoryRepository: Repository {
         bag_tab: u32,
         delta: i64,
     ) -> impl Future<Output = Result<Option<i64>, StoreError>> + Send;
+
+    /// Remembers that this transaction spent an item that quests count.
+    fn note_spent(&mut self, player: PlayerId, item_id: u32, amount: i64);
+
+    /// Hands over what `note_spent` collected for this player, once.
+    fn take_spent(&mut self, player: PlayerId) -> Vec<(u32, i64)>;
 
     fn player_level_and_exp(
         &mut self,
@@ -460,9 +466,15 @@ pub async fn spend_stackable(
     if amount == 0 {
         return Ok(tx.stackable_balance(player, item_id).await?);
     }
-    tx.adjust_stackable(player, item_id, 1, -amount)
+    let balance = tx
+        .adjust_stackable(player, item_id, 1, -amount)
         .await?
-        .ok_or_else(|| DomainError::InsufficientItems.into())
+        .ok_or(DomainError::InsufficientItems)?;
+    // Every price in the game is paid here, so no handler has to report what it spent.
+    if spending_condition(item_id).is_some() {
+        tx.note_spent(player, item_id, amount);
+    }
+    Ok(balance)
 }
 
 #[derive(Default)]

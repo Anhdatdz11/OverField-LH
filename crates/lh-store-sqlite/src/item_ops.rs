@@ -90,6 +90,18 @@ impl BatchInventoryRepository for SqliteRepository {
         Ok(Some(next))
     }
 
+    fn note_spent(&mut self, player: PlayerId, item_id: u32, amount: i64) {
+        let spent = self.1.entry((player, item_id)).or_default();
+        *spent = spent.saturating_add(amount);
+    }
+
+    fn take_spent(&mut self, player: PlayerId) -> Vec<(u32, i64)> {
+        self.1
+            .extract_if((player, 0)..=(player, u32::MAX), |_, _| true)
+            .map(|((_, item), amount)| (item, amount))
+            .collect()
+    }
+
     async fn player_level_and_exp(&mut self, player: PlayerId) -> Result<(u32, u32), StoreError> {
         sqlx::query_as("SELECT level, exp FROM players WHERE player_id = ?")
             .bind(player.0)

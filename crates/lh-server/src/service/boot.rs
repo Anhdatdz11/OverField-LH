@@ -52,7 +52,16 @@ pub(super) async fn dispatch(
         ),
         cmd::FRIEND_REQ => Query::Friends(input.decode_message::<pb::FriendReq>()?.r#type),
         cmd::BOSS_RUSH_INFO_REQ => {
-            Query::BossRush(input.decode_message::<pb::BossRushInfoReq>()?.season_id)
+            let asked = input.decode_message::<pb::BossRushInfoReq>()?.season_id;
+            // The client asks for season 0 after the login (`BossRushSystem.Init`) and learns from
+            // the answer which season it is. Without one it shows the mode as "coming soon".
+            Query::BossRush(match asked {
+                0 => mode
+                    .catalog()?
+                    .boss_rush_current_season(clock.unix_seconds())
+                    .unwrap_or(0),
+                season => season,
+            })
         }
         cmd::SELF_INTERVAL_INIT_REQ => {
             let _: pb::SelfIntervalInitReq = input.decode_message()?;
@@ -214,6 +223,18 @@ pub(super) async fn dispatch(
             )));
         }
     }
+    if let Query::BossRush(season) = query
+        && let Err(error) = lh_application::handlers::combat_and_dungeon::refresh_season(
+            store,
+            catalog,
+            player,
+            season,
+            clock.unix_seconds(),
+        )
+        .await
+    {
+        tracing::warn!(%error, "the boss rush season was not brought up to date");
+    }
     let result = boot::read(store, catalog, player, query).await;
     if let Err(ReadError::Gap(gap)) = &result {
         tracing::warn!(req_msg_id=gap.req_msg_id, rsp_msg_id=gap.rsp_msg_id,
@@ -224,6 +245,11 @@ pub(super) async fn dispatch(
     let mut result = result?;
     if let boot::Reply::SupplyBoxInfoRsp(supply) = &mut result {
         supply.next_reward_time = clock.client_deadline(supply.next_reward_time);
+    }
+    if let boot::Reply::BossRushInfoRsp(rsp) = &mut result
+        && let Some(info) = &mut rsp.info
+    {
+        info.challenge_end_time = clock.client_deadline(info.challenge_end_time);
     }
     if let boot::Reply::SelfIntervalInitRsp(rift) = &mut result {
         project_rift(rift, catalog, clock);

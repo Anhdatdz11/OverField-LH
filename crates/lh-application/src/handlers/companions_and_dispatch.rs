@@ -679,11 +679,8 @@ where
             ExploreCfg::Activity(_) => 0,
         };
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::ExploreRewardRsp {
             status: OK,
             is_activity: req.is_activity,
@@ -892,11 +889,8 @@ where
         .await?;
         tx.save_explore_dispatch_tx(ctx.player, &row).await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::ExploreCollectRewardRsp {
             status: OK,
             is_activity: req.is_activity,
@@ -943,15 +937,16 @@ where
     let now_ms = ctx.clock.unix_millis();
     let mut tx = ctx.store.begin().await?;
     let mut debits = InventoryDebits::default();
-    let res: Result<pb::IntervalStartRsp, ServiceError> = async {
+    let res: Result<(pb::IntervalStartRsp, _), ServiceError> = async {
         if tx
             .claim(ctx.player, ctx.request_key, "interval_start", &[])
             .await?
             == MutationEffect::AlreadyApplied
         {
-            return replay(&mut tx, ctx.player, ctx.request_key)
+            let rsp = replay(&mut tx, ctx.player, ctx.request_key)
                 .await?
-                .ok_or_else(|| DomainError::AlreadyClaimed.into());
+                .ok_or(DomainError::AlreadyClaimed)?;
+            return Ok((rsp, Default::default()));
         }
         let mut interval = tx.load_interval_tx(ctx.player).await?;
         if interval.is_start {
@@ -995,15 +990,18 @@ where
             explore_id: interval.explore_id,
             finish_time: ctx.clock.client_deadline_ms(interval.end_time),
         };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, Vec::new()).await?;
         tx.save_action_receipt(ctx.player, ctx.request_key, rsp.encode_to_vec())
             .await?;
-        Ok(rsp)
+        Ok((rsp, progress))
     }
     .await;
     match finish(tx, res).await {
-        Ok(rsp) => {
+        Ok((rsp, progress)) => {
             let mut out = reply_bytes(cmd::INTERVAL_START_RSP, OK, rsp.encode_to_vec());
             debits.push_notice(&mut out, ctx.catalog);
+            crate::progress_engine::publish(&mut out, progress);
             Ok(out)
         }
         Err(err) => {
@@ -1193,11 +1191,8 @@ where
         )
         .await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::IntervalRewardRsp {
             status: OK,
             friend_id: req.friend_id,

@@ -531,11 +531,8 @@ where
         tx.consume_gameplay_reward(ctx.player, &attempt.attempt_id)
             .await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::GamePlayRewardRsp {
             status: OK,
             items: grant.details.clone(),
@@ -1048,12 +1045,9 @@ where
                         settle_in_tx(&mut tx, ctx.catalog, ctx.player, plan, &items, &mut debits)
                             .await?;
                     let events = crate::handlers::item_ops::item_received_events(&grant);
-                    let progress = if events.is_empty() {
-                        Default::default()
-                    } else {
+                    let progress =
                         crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events)
-                            .await?
-                    };
+                            .await?;
                     let reply = pb::ItemSweepRsp {
                         status: OK,
                         rewards: grant.details.clone(),
@@ -1557,13 +1551,9 @@ where
                         grids: Some(grid),
                         items: grant.details.clone(),
                     };
-                    let mut facts = vec![lh_domain::progress_fact::ProgressEvent::ItemSpent {
-                        item_id: offer.currency_id,
-                        quantity: total_cost,
-                    }];
-                    facts.push(lh_domain::progress_fact::ProgressEvent::ShopPurchased {
+                    let mut facts = vec![lh_domain::progress_fact::ProgressEvent::ShopPurchased {
                         currency_id: offer.currency_id,
-                    });
+                    }];
                     facts.extend(items.iter().map(|item| {
                         lh_domain::progress_fact::ProgressEvent::ItemReceived {
                             item_id: item.item_id,
@@ -1677,12 +1667,9 @@ where
                     let grant =
                         grant_items(&mut tx, ctx.catalog, ctx.player, &reward_items).await?;
                     let events = crate::handlers::item_ops::item_received_events(&grant);
-                    let progress = if events.is_empty() {
-                        Default::default()
-                    } else {
+                    let progress =
                         crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events)
-                            .await?
-                    };
+                            .await?;
                     let _ = SUPPLY_TOKEN;
                     tx.save_supply_box(
                         ctx.player,
@@ -1740,6 +1727,7 @@ where
                 let mut debits = InventoryDebits::default();
                 let mut life = None;
                 let mut food_effects = Vec::new();
+                let mut potion_effects = Vec::new();
                 let res = async {
                     if tx
                         .claim(ctx.player, ctx.request_key, "item_use", &payload)
@@ -1801,8 +1789,8 @@ where
                             }
                             total
                         }
-                        // Food
-                        10 => Vec::new(),
+                        // Food, and the potions that change how the player is shown
+                        10 | 29 => Vec::new(),
                         // UnlockItem (D7: strictly tag 22; 101000004 is tag 9 and rejected here)
                         22 => {
                             if !ctx.catalog.is_unlock_token(req.item_id) || req.num != 1 {
@@ -1882,6 +1870,15 @@ where
                             item_id: req.item_id,
                             quantity: req.num,
                         });
+                    } else if tag == 29 {
+                        potion_effects = crate::handlers::life_and_crafting::drink_potion_tx(
+                            &mut tx,
+                            ctx.player,
+                            req.item_id,
+                            req.num,
+                            now_secs,
+                        )
+                        .await?;
                     } else if tag == 32 {
                         events.push(lh_domain::progress_fact::ProgressEvent::VitalityRefilled);
                     } else if tag == 35 {
@@ -1900,12 +1897,9 @@ where
                         );
                     }
                     events.extend(crate::handlers::item_ops::item_received_events(&grant));
-                    let progress = if events.is_empty() {
-                        crate::progress_engine::Delta::default()
-                    } else {
+                    let progress =
                         crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events)
-                            .await?
-                    };
+                            .await?;
                     Ok((grant, progress))
                 }
                 .await;
@@ -1921,17 +1915,24 @@ where
                             },
                         ));
                         debits.push_with_grants(&mut out, ctx.catalog, grant);
-                        if !food_effects.is_empty() {
+                        let mut player_buffs =
+                            crate::handlers::life_and_crafting::food_effects_wire(
+                                ctx.clock,
+                                &food_effects,
+                            );
+                        player_buffs.extend(
+                            crate::handlers::life_and_crafting::potion_effects_wire(
+                                ctx.clock,
+                                &potion_effects,
+                            ),
+                        );
+                        if !player_buffs.is_empty() {
                             out.notices.push(OutboundCommand::message(
                                 cmd::PLAYER_BUFF_NOTICE,
                                 OK,
                                 &pb::PlayerBuffNotice {
                                     status: OK,
-                                    player_buffs:
-                                        crate::handlers::life_and_crafting::food_effects_wire(
-                                            ctx.clock,
-                                            &food_effects,
-                                        ),
+                                    player_buffs,
                                 },
                             ));
                         }
@@ -1992,12 +1993,9 @@ where
                     )
                     .await?;
                     let events = crate::handlers::item_ops::item_received_events(&grant);
-                    let progress = if events.is_empty() {
-                        Default::default()
-                    } else {
+                    let progress =
                         crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events)
-                            .await?
-                    };
+                            .await?;
                     st.month_card_reward_days = st.month_card_reward_days.saturating_add(1);
                     st.month_card_last_claim_day = today;
                     tx.save_energy_vitality(ctx.player, &st).await?;

@@ -11,13 +11,15 @@ use sqlx::Row;
 
 /// Running food effects live next to the other values the server keeps for a player.
 const FOOD_EFFECTS: &str = "food_effects";
+const POTION_EFFECTS: &str = "potion_effects";
 
-async fn load_food_effects_conn(
+async fn load_effects_conn(
     source: impl sqlx::SqliteExecutor<'_>,
     player: PlayerId,
+    key: &str,
 ) -> Result<Vec<FoodEffect>, StoreError> {
-    let saved = crate::scene::load_archive(source, player, FOOD_EFFECTS).await?;
-    // Unreadable means none: an effect lasts minutes and must never stop a login.
+    let saved = crate::scene::load_archive(source, player, key).await?;
+    // Unreadable means none: a passing effect must never stop a login.
     let rows: Vec<(u32, u32, i64)> = saved
         .and_then(|json| serde_json::from_str(&json).ok())
         .unwrap_or_default();
@@ -38,10 +40,38 @@ impl SqliteStore {
         player: PlayerId,
         now: i64,
     ) -> Result<Vec<FoodEffect>, StoreError> {
-        let mut effects = load_food_effects_conn(&self.pool, player).await?;
+        let mut effects = load_effects_conn(&self.pool, player, FOOD_EFFECTS).await?;
         effects.retain(|effect| effect.ends_at > now);
         Ok(effects)
     }
+
+    /// Effects of potions that still run at `now`.
+    pub async fn potion_effects(
+        &self,
+        player: PlayerId,
+        now: i64,
+    ) -> Result<Vec<FoodEffect>, StoreError> {
+        let mut effects = load_effects_conn(&self.pool, player, POTION_EFFECTS).await?;
+        effects.retain(|effect| effect.ends_at > now);
+        Ok(effects)
+    }
+}
+
+async fn save_effects(
+    tx: &mut SqliteRepository,
+    player: PlayerId,
+    key: &str,
+    effects: &[FoodEffect],
+    now: i64,
+) -> Result<(), StoreError> {
+    use lh_application::handlers::world_and_scene::SceneRepository;
+    let rows: Vec<_> = effects
+        .iter()
+        .map(|effect| (effect.buff_id, effect.group, effect.ends_at))
+        .collect();
+    let json = serde_json::to_string(&rows).map_err(backend)?;
+    tx.set_archive(player, key, &json, now.saturating_mul(1_000))
+        .await
 }
 
 impl LifeReader for SqliteStore {
@@ -106,7 +136,7 @@ impl LifeReader for SqliteStore {
 
 impl LifeRepository for SqliteRepository {
     async fn load_food_effects(&mut self, player: PlayerId) -> Result<Vec<FoodEffect>, StoreError> {
-        load_food_effects_conn(&mut *self.0, player).await
+        load_effects_conn(&mut *self.0, player, FOOD_EFFECTS).await
     }
 
     async fn save_food_effects(
@@ -115,14 +145,23 @@ impl LifeRepository for SqliteRepository {
         effects: &[FoodEffect],
         now: i64,
     ) -> Result<(), StoreError> {
-        use lh_application::handlers::world_and_scene::SceneRepository;
-        let rows: Vec<_> = effects
-            .iter()
-            .map(|effect| (effect.buff_id, effect.group, effect.ends_at))
-            .collect();
-        let json = serde_json::to_string(&rows).map_err(backend)?;
-        self.set_archive(player, FOOD_EFFECTS, &json, now.saturating_mul(1_000))
-            .await
+        save_effects(self, player, FOOD_EFFECTS, effects, now).await
+    }
+
+    async fn load_potion_effects(
+        &mut self,
+        player: PlayerId,
+    ) -> Result<Vec<FoodEffect>, StoreError> {
+        load_effects_conn(&mut *self.0, player, POTION_EFFECTS).await
+    }
+
+    async fn save_potion_effects(
+        &mut self,
+        player: PlayerId,
+        effects: &[FoodEffect],
+        now: i64,
+    ) -> Result<(), StoreError> {
+        save_effects(self, player, POTION_EFFECTS, effects, now).await
     }
 
     async fn knows_life_recipe(

@@ -37,6 +37,7 @@ use std::{
 };
 
 mod boss_rush;
+pub use boss_rush::{refresh_season, send_season_rewards_tx};
 
 pub struct CombatAndDungeon;
 
@@ -204,10 +205,19 @@ pub struct BossRushTeamRecord {
     pub total_consume_time: i64,
 }
 
+/// One paid challenge: any number of teams fight the same boss until it falls, the hour is over or
+/// the player ends it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BossRushAttempt {
     pub phase: lh_domain::combat::BossRushPhase,
+    /// Unix seconds.
+    pub ends_at: i64,
+    /// What the last team left of the boss, in the client's own ids.
+    pub trigger_id: u32,
+    pub monsters: Vec<(u32, u32)>,
+    /// The record of this stage before the challenge.
+    pub previous: Option<BossRushStageRecord>,
     pub dungeon_id: u32,
     pub clock_id: u64,
     pub started_tick: Option<u64>,
@@ -570,6 +580,7 @@ fn push_world_progress(
         push_grant_notices(out, grant);
     }
     push_grant_notices(out, &delta.grant);
+    crate::progress_engine::publish_wish_fragments(out, delta.wish_fragments);
     crate::progress_engine::publish_achieves(out, delta.achieves, delta.finished_achieves);
 }
 
@@ -1116,7 +1127,8 @@ where
             if active.run_id.as_deref() != Some(ctx.request_key) {
                 return Err(DomainError::AlreadyClaimed.into());
             }
-            return replay_run(&mut tx, ctx.player, ctx.request_key, ctx.request_key).await;
+            let rsp = replay_run(&mut tx, ctx.player, ctx.request_key, ctx.request_key).await?;
+            return Ok((rsp, Default::default()));
         }
         let d_row = ctx
             .catalog
@@ -1291,15 +1303,21 @@ where
             response.encode_to_vec(),
         )
         .await?;
-        Ok(response)
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, Vec::new()).await?;
+        Ok((response, progress))
     }
     .await;
     match finish(tx, res).await {
-        Ok(response) => Ok(HandlerOutput::reply(OutboundCommand::message(
-            cmd::DUNGEON_ENTER_RSP,
-            OK,
-            &response,
-        ))),
+        Ok((response, progress)) => {
+            let mut out = HandlerOutput::reply(OutboundCommand::message(
+                cmd::DUNGEON_ENTER_RSP,
+                OK,
+                &response,
+            ));
+            crate::progress_engine::publish(&mut out, progress);
+            Ok(out)
+        }
         Err(e) => {
             tracing::warn!(
                 player_id = ctx.player.0,
@@ -1350,7 +1368,8 @@ where
             if active.run_id.as_deref() != Some(ctx.request_key) {
                 return Err(DomainError::AlreadyClaimed.into());
             }
-            return replay_run(&mut tx, ctx.player, ctx.request_key, ctx.request_key).await;
+            let rsp = replay_run(&mut tx, ctx.player, ctx.request_key, ctx.request_key).await?;
+            return Ok((rsp, Default::default()));
         }
         let active = tx
             .load_active_dungeon(ctx.player)
@@ -1462,15 +1481,21 @@ where
             response.encode_to_vec(),
         )
         .await?;
-        Ok(response)
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, Vec::new()).await?;
+        Ok((response, progress))
     }
     .await;
     match finish(tx, res).await {
-        Ok(response) => Ok(HandlerOutput::reply(OutboundCommand::message(
-            cmd::DUNGEON_REPEAT_ENTER_RSP,
-            OK,
-            &response,
-        ))),
+        Ok((response, progress)) => {
+            let mut out = HandlerOutput::reply(OutboundCommand::message(
+                cmd::DUNGEON_REPEAT_ENTER_RSP,
+                OK,
+                &response,
+            ));
+            crate::progress_engine::publish(&mut out, progress);
+            Ok(out)
+        }
         Err(e) => {
             let code = map_status(&e);
             Ok(HandlerOutput::reply(OutboundCommand::message(
@@ -2098,11 +2123,8 @@ where
             crate::handlers::item_ops::grant_items(&mut tx, ctx.catalog, ctx.player, &items)
                 .await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         Ok((grant, progress))
     }
     .await;
@@ -2230,11 +2252,8 @@ where
         let grant =
             settle_in_tx(&mut tx, ctx.catalog, ctx.player, plan, &items, &mut debits).await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let response = pb::DungeonSweepRsp {
             status: OK,
             rewards: grant.details.clone(),
@@ -2517,7 +2536,7 @@ where
             .await?
             == MutationEffect::AlreadyApplied
         {
-            return Ok(());
+            return Ok(Default::default());
         }
         let owned = tx.owned_character_ids(ctx.player).await?;
         if !owned.contains(&char_id) {
@@ -2539,18 +2558,23 @@ where
             tx.upsert_active_dungeon(ctx.player, &active, now_secs)
                 .await?;
         }
-        Ok(())
+        if !is_dead {
+            return Ok(Default::default());
+        }
+        crate::progress_engine::report(&mut tx, ctx, ProgressEvent::CharacterDied).await
     }
     .await;
-    let code = match finish(tx, res).await {
-        Ok(()) => OK,
-        Err(e) => map_status(&e),
+    let (code, progress) = match finish(tx, res).await {
+        Ok(progress) => (OK, progress),
+        Err(e) => (map_status(&e), Default::default()),
     };
-    Ok(HandlerOutput::reply(OutboundCommand::message(
+    let mut out = HandlerOutput::reply(OutboundCommand::message(
         rsp_id,
         code,
         &pb::CharacterDeadRsp { status: code },
-    )))
+    ));
+    crate::progress_engine::publish(&mut out, progress);
+    Ok(out)
 }
 
 async fn handle_abyss_rank<S: CombatDungeonReader + UnitOfWork>(
@@ -3190,11 +3214,8 @@ where
         )
         .await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::AbyssQuestRewardRsp {
             status: OK,
             rewards: grant.details.clone(),
@@ -3281,11 +3302,8 @@ where
         )
         .await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::BossRushQuestRewardRsp {
             status: OK,
             season_id: req.season_id,

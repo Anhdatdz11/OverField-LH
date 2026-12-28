@@ -4,6 +4,35 @@ All notable changes to OverField-LH-Core are documented in this file.
 
 Versions follow `W<generation>.<update>.<patch>`: the first number changes when the core is renewed, `W6.x.0` is a large update or fix, `W6.x.y` is a hotfix or small patch for it. The leading `W` is required, because the Launcher compares it when it decides which version is newer.
 
+## [W6.1.0] - 2026-12-28
+
+### Changed
+- **Changing your name** costs 10 starstones, the price in the game's data. The first name of a new account is free, and so is confirming the name you already have.
+- **Dyeing:** after five dyes without the guaranteed colour, the next one is guaranteed, as the text in the game says. It used to take ten.
+- **Boss Rush** follows its rules in the game. Every day at 05:00 in China your tickets go back up to three; more than three are kept. A challenge costs one ticket and lasts an hour. In that hour any number of teams can fight the same boss, which keeps its wounds, and each character fights once. Afterwards all characters are free again, and the better result counts.
+- **Story chapters** of new accounts ask for the chapter before and for an explored world on the server too. The game already showed both conditions, so normal play does not change.
+- **Capsule machines:** the four that were hidden are open like the others: Starlight, Sunflower, Cute Maid and Dragon Boat Festival.
+- **Four weapons from the Rota banner** can drop from chests and monsters once you have had one of them, as the banner's rules in the game say: the octopus spear, the electronic pet, the pumpkin lantern and the plush snake staff. Chests and monsters used to leave them out.
+- **Boss Rush ranking:** your total score gets a rank, and the reward for it comes by mail with the first login after the season ends. The players of the original server are gone, so the scores to beat are the 2,505 that the game's own data adds to every season. The data gives them in groups with a lowest and a highest score; spreading each group evenly between the two is the project's choice.
+- **Prayer miracles** that come and go now appear in the world, three a day in each map that has them, changing at 05:00 in China. The game shows them only when the server names them, and it never did. Touching one sets its small moons free, and each of those brings a wish stone once. The game says neither how many appear nor for how long, so three a day is the project's own.
+- **Wish fragments** come from 21 everyday things, such as gathering, mining, fishing, cooking, crafting, opening a chest or defeating a monster. Each brings 50 once a day, and the two daily tasks that ask for 300 and 600 of them count now. The game says that these things can bring fragments by chance, but not how many or how often. A sure 50 once a day is the project's own rule.
+
+### Fixed
+- **Boss Rush** can be opened. The game asks the server which season is running, the server gave no answer, and the page said "coming soon". Results were also refused in nearly every real fight, and a running season looked as if it was over.
+- **Transformation and hide-and-seek potions** can be used. All eleven answered with an error. Their effect lasts as long as their name says and is still there after logging in again. Drinking another one of the same kind adds its time.
+- **Tasks and achievements that never counted:** vitality spent, gold spent on characters, gear, skills, friendship, life skills and fashion, energy spent on quick sweeps, days logged in, failed cooking, fallen characters, making furniture, and beachcombing. Days that a save has already recorded count from the next login. The others start from zero, or from what an imported save brought along.
+- **Counted by mistake:** taking furniture in hand no longer counts as making it, picking up a monster's drop no longer counts as beachcombing, and crafting with an energy discount counts only the energy that was paid.
+- **Battle pass:** exploration and clearing an Abyss stage count in the two seasons that ask for them. The task for two wish tasks counts too: they are the daily tasks.
+- **Redemption codes:** two of the hidden codes were longer than the 12 characters the game lets you type. They have shorter names now.
+- **World chests** left out about half of your weapon and armor kinds when you had an even number of them. Now every kind you have had can drop. How often gear drops and its quality stay the same.
+- **Server log:** a new food or potion effect was written down as a server error although it had worked.
+
+### Known limitations
+- Other players in a room do not see your potion effects.
+- The Dragon Boat Festival capsule machine has no cover, title or background, and the game shows question marks instead. This client does not contain its pictures. Drawing works.
+- Two of the 23 things that can bring wish fragments do not count yet: staying at a beacon, and likes for your garden from other players.
+- The Boss Rush friend ranking stays empty.
+
 ## [W6.0.2] - 2026-12-28
 
 ### Fixed

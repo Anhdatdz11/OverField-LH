@@ -1350,12 +1350,6 @@ where
             quantity: draw_count,
         }];
         events.extend(crate::handlers::item_ops::item_received_events(&grant));
-        if !free {
-            events.push(lh_domain::progress_fact::ProgressEvent::ItemSpent {
-                item_id: cost_id,
-                quantity: u32::try_from(cost_num).map_err(|_| StoreError::InvalidSceneRequest)?,
-            });
-        }
         let progress =
             crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         tx.save_action_receipt(ctx.player, ctx.request_key, rsp.encode_to_vec())
@@ -1474,11 +1468,8 @@ where
         .await?;
         tx.save_banner_state(ctx.player, &state).await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::GachaFullPickRsp {
             status: OK,
             item: grant.details.clone(),

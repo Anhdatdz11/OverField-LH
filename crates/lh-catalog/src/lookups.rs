@@ -108,6 +108,25 @@ pub struct BossRushStageTemplate {
 pub struct BossRushWindow {
     pub start: i64,
     pub end: i64,
+    pub show_rank: i64,
+}
+
+/// What has to be done before a story chapter opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoryChapterRules {
+    /// Every story of the chapter before.
+    pub earlier: Vec<u32>,
+    /// A world and the percentage of it to explore.
+    pub explored: Option<(u32, u32)>,
+}
+
+/// What a challenge costs, how many of that ticket a day brings, and how long the challenge runs:
+/// `battle_cost_item`, `cost_item_recover` and `battle_time` of the season.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BossRushChallengeRules {
+    pub ticket: Option<u32>,
+    pub tickets_per_day: u32,
+    pub seconds: i64,
 }
 
 impl BossRushWindow {
@@ -539,6 +558,16 @@ pub struct GatherReward {
     pub lucky_items: Vec<(u32, u32)>,
 }
 
+fn boss_rush_rules(season: &Value) -> Option<BossRushChallengeRules> {
+    Some(BossRushChallengeRules {
+        ticket: u32_field(season, "battle_cost_item").filter(|&item| item > 0),
+        tickets_per_day: u32_field(season, "cost_item_recover").unwrap_or(0),
+        seconds: u32_field(season, "battle_time")
+            .filter(|&time| time > 0)?
+            .into(),
+    })
+}
+
 fn array_field<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
     value[key].as_array().into_iter().flatten()
 }
@@ -553,6 +582,9 @@ pub struct ConditionRule {
 }
 
 pub(crate) type ProgressIndex = std::collections::BTreeMap<(u32, Option<u32>), Vec<ConditionRule>>;
+
+/// Kinds of gear, without their quality.
+type GearFamilies = std::collections::BTreeSet<(u32, u32)>;
 
 impl Catalog {
     pub fn moonstone_unlock_condition(&self, id: u32) -> bool {
@@ -972,29 +1004,28 @@ impl Catalog {
             .filter(|&id| id != 0)
     }
 
-    pub fn story_chapter_requirements(
-        &self,
-        story_id: u32,
-    ) -> Option<(u32, Option<u32>, Vec<u32>)> {
-        let chapter = self.rows("Story", "story_chapter").iter().find(|row| {
-            array_field(row, "story_list")
-                .any(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()) == Some(story_id))
-        })?;
-        let lv_unlock = u32_field(chapter, "lv_unlock").unwrap_or(0);
-        let pre_chapter = u32_field(chapter, "pre_chapter").filter(|&id| id != 0);
-        let pre_chapter_stories = if let Some(pre_id) = pre_chapter {
-            self.row("Story", "story_chapter", pre_id)
-                .map(|row| {
-                    array_field(row, "story_list")
-                        .filter_map(|v| u32::try_from(v.as_u64()?).ok())
-                        .filter(|&id| id != 0)
-                        .collect()
-                })
-                .unwrap_or_default()
-        } else {
-            Vec::new()
+    /// What `Story.story_chapter` asks for before the chapter of a story opens: every story of
+    /// `pre_chapter_unlock`, and `map_completion_unlock`, a world and the percentage of it that has
+    /// to be explored. The client checks the same (`StoryModel.IsChapterUnlock`).
+    pub fn story_chapter_requirements(&self, story_id: u32) -> Option<StoryChapterRules> {
+        let ids = |row, key| -> Vec<u32> {
+            array_field(row, key)
+                .filter_map(|v| u32::try_from(v.as_u64()?).ok())
+                .filter(|&id| id != 0)
+                .collect()
         };
-        Some((lv_unlock, pre_chapter, pre_chapter_stories))
+        let chapter = self
+            .rows("Story", "story_chapter")
+            .iter()
+            .find(|row| ids(row, "story_list").contains(&story_id))?;
+        let earlier = u32_field(chapter, "pre_chapter_unlock")
+            .and_then(|id| self.row("Story", "story_chapter", id))
+            .map_or_else(Vec::new, |row| ids(row, "story_list"));
+        let explored = match ids(chapter, "map_completion_unlock")[..] {
+            [scene, percent] => Some((scene, percent)),
+            _ => None,
+        };
+        Some(StoryChapterRules { earlier, explored })
     }
 
     pub fn scene_progress_total(&self, scene_id: u32) -> Option<u32> {
@@ -2531,7 +2562,28 @@ impl Catalog {
         let row = self.boss_rush_season_row(season_id)?;
         let start = parse_cn_datetime(row["start_time"].as_str()?)?;
         let end = parse_cn_datetime(row["end_time"].as_str()?)?;
-        (start < end).then_some(BossRushWindow { start, end })
+        let show_rank = row["show_rank_time"]
+            .as_str()
+            .and_then(parse_cn_datetime)
+            .unwrap_or(start);
+        (start < end).then_some(BossRushWindow {
+            start,
+            end,
+            show_rank,
+        })
+    }
+
+    pub fn boss_rush_challenge_rules(&self, season_id: u32) -> Option<BossRushChallengeRules> {
+        boss_rush_rules(self.boss_rush_season_row(season_id)?)
+    }
+
+    /// The ticket and how many of it each day brings. Every season of the data names the same.
+    pub fn boss_rush_daily_ticket(&self) -> Option<(u32, u32)> {
+        self.rows("BossRush", "boss_rush_season")
+            .iter()
+            .filter_map(boss_rush_rules)
+            .find_map(|rules| Some((rules.ticket?, rules.tickets_per_day)))
+            .filter(|&(_, count)| count > 0)
     }
 
     pub fn boss_rush_stage_open(
@@ -2563,6 +2615,76 @@ impl Catalog {
             .iter()
             .find(|e| u32_field(e, "achieve_i_d") == Some(achieve_id))
             .and_then(|e| u32_field(e, "reward_i_d"))
+    }
+
+    /// Where a total score stands among all players of a season, in hundredths of a percent, as
+    /// `boss_rush_rank` divides them. The players of the original server are gone, so the scores to
+    /// compare with are the ones the game's data adds to every season (`season_rank_add`). The data
+    /// gives each group a lowest and a highest score; spreading the group evenly between the two is
+    /// this project's choice. No score has no rank.
+    pub fn boss_rush_rank_ratio(&self, season_id: u32, score: u64) -> u32 {
+        if score == 0 {
+            return 0;
+        }
+        let Some(stuff) = self
+            .boss_rush_season_row(season_id)
+            .and_then(|season| u32_field(season, "season_rank_add"))
+            .and_then(|id| self.row("BossRush", "boss_rush_rank_stuff", id))
+        else {
+            return 0;
+        };
+        let (mut all, mut better) = (1_u64, 0_u64);
+        for group in array_field(stuff, "boss_rush_rank_stuff_info") {
+            let field = |key: &str| group[key].as_u64().unwrap_or(0);
+            let (count, low) = (field("num"), field("score_min"));
+            let span = field("score_max").saturating_sub(low);
+            all += count;
+            better += (0..count)
+                .filter(|&i| low + span * (2 * i + 1) / (2 * count) > score)
+                .count() as u64;
+        }
+        if all == 1 {
+            return 0;
+        }
+        u32::try_from(((better + 1) * 10_000).div_ceil(all).min(9_999)).unwrap_or(9_999)
+    }
+
+    /// The reward of a rank. The ranges leave out their upper end, as the client reads them
+    /// (`BossRushModel.GetBossRushRankGroupInfo`).
+    pub fn boss_rush_rank_reward(&self, season_id: u32, ratio: u32) -> Option<u32> {
+        let id = u32_field(self.boss_rush_season_row(season_id)?, "season_rank_reward")?;
+        let tiers = self.row("BossRush", "boss_rush_rank", id)?;
+        array_field(tiers, "boss_rush_rank_group_info")
+            .find(|tier| {
+                let edge = |at: usize| tier["rank_range"][at].as_u64().unwrap_or(0);
+                ratio > 0 && (edge(0)..edge(1)).contains(&u64::from(ratio))
+            })
+            .and_then(|tier| u32_field(tier, "reward_i_d"))
+    }
+
+    /// The season that runs at `now`, or else the last one: the client itself tells the player when
+    /// the next one starts (`next_season`, `Text_BossRush_Tips4`).
+    pub fn boss_rush_current_season(&self, now: i64) -> Option<u32> {
+        self.rows("BossRush", "boss_rush_season")
+            .iter()
+            .filter_map(|row| u32_field(row, "i_d"))
+            .filter_map(|id| Some((self.boss_rush_window(id)?.start, id)))
+            .filter(|&(start, _)| start <= now)
+            .max()
+            .map(|(_, id)| id)
+    }
+
+    /// The seasons that are over at `now`, oldest first.
+    pub fn boss_rush_seasons_ended(&self, now: i64) -> Vec<u32> {
+        let mut ended: Vec<(i64, u32)> = self
+            .rows("BossRush", "boss_rush_season")
+            .iter()
+            .filter_map(|row| u32_field(row, "i_d"))
+            .filter_map(|id| Some((self.boss_rush_window(id)?.end, id)))
+            .filter(|&(end, _)| end < now)
+            .collect();
+        ended.sort_unstable();
+        ended.into_iter().map(|(_, id)| id).collect()
     }
 
     // --- Batch 5: Exploration & Ability Systems ---
@@ -2932,6 +3054,23 @@ impl Catalog {
             return expected_scene == scene_id;
         }
         moon_id < 10_000_000
+    }
+
+    /// The big moons ("祈愿奇迹") of a scene that come and go, in the order of a day. The client shows
+    /// one of these only while `GetCollectMoonInfoRsp.emotion_moons` names it; the others, ids 111xx, always
+    /// stand there (`SceneCollectionsSystem.CheckUpdateMoon`).
+    pub fn passing_miracles(&self, scene_id: u32, day: i64) -> Vec<u32> {
+        let mut ids: Vec<u32> = self
+            .rows("CollectionItem", "collection_item")
+            .iter()
+            .filter(|row| u32_field(row, "new_collection_type") == Some(11))
+            .filter_map(|row| u32_field(row, "i_d"))
+            .filter(|id| {
+                id / 100_000 == 112 && Self::collection_region_scene(*id) == Some(scene_id)
+            })
+            .collect();
+        ids.sort_by_cached_key(|id| crate::sha256(format!("{day}:{id}").as_bytes()));
+        ids
     }
 
     pub fn collection_level_progress(
@@ -4028,7 +4167,10 @@ impl Catalog {
                 }
                 signals
             }
-            3 => vec![(47, None), (56, output)],
+            // The game calls every use of the furniture bench "加工" on its button and has no second
+            // recipe kind for it (`eMakePageType`), unlike the craft and spinning tables. So one
+            // piece counts for "家具制作成功" (47) and "家具加工" (50) alike.
+            3 => vec![(47, None), (50, None), (56, output)],
             4 => {
                 let processed = field("new_handicraft_type") == Some(1);
                 vec![(if processed { 49 } else { 46 }, None), (55, output)]
@@ -4300,10 +4442,8 @@ impl Catalog {
             .unwrap_or((108, 6))
     }
 
-    /// LocalPlay W4.2: latest dated instance owns each pool; exclude broken/incomplete turntables (`7024` = `浓浓粽意`).
-    /// Exclusions are configuration IDs, covering every rerun.
+    /// Every capsule machine of the game stays open. The latest dated instance owns each pool.
     pub fn active_turntable_activities(&self, client_seconds: i64) -> Vec<(u32, u32, i64, i64)> {
-        const EXCLUDED_TURNTABLE_IDS: &[u32] = &[7003, 7016, 7017, 7024];
         const CLOSE: i64 = 1_861_891_199; // 2028-12-31 23:59:59 UTC+8
         if client_seconds > CLOSE {
             return Vec::new();
@@ -4320,7 +4460,7 @@ impl Catalog {
             ) else {
                 continue;
             };
-            if EXCLUDED_TURNTABLE_IDS.contains(&cfg) || self.turntable_rule(id).is_none() {
+            if self.turntable_rule(id).is_none() {
                 continue;
             }
             let Some(pool) = self
@@ -5956,6 +6096,29 @@ impl Catalog {
         (armor_id / 10000, armor_id % 1000)
     }
 
+    /// The weapon and armor kinds a player has ever had. Chests and monsters drop only these.
+    /// Weapons that first come from a banner are no exception: `string_gacha[4000]` says its
+    /// limited weapons drop in the world once obtained, and `reward_item_pool` 1010101 lists
+    /// them with `need_items` of their own kind.
+    fn unlocked_gear_families(
+        &self,
+        unlocked_ids: &std::collections::BTreeSet<u32>,
+    ) -> (GearFamilies, GearFamilies) {
+        let weapons = unlocked_ids
+            .iter()
+            .copied()
+            .filter(|&id| id >= 1_100_000 && self.weapon_row(id).is_some())
+            .map(Self::weapon_family_key)
+            .collect();
+        let armors = unlocked_ids
+            .iter()
+            .copied()
+            .filter(|&id| self.armor_row(id).is_some())
+            .map(Self::armor_family_key)
+            .collect();
+        (weapons, armors)
+    }
+
     pub fn world_level_quality_range(world_level_wire: u32) -> (u32, u32) {
         match world_level_wire {
             0..=1 => (0, 1),
@@ -6098,23 +6261,7 @@ impl Catalog {
         mix = (mix ^ (mix >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         mix ^= mix >> 31;
 
-        // Wiki 罗塔优选池 weapons (exclude Gacha-only families from chest pool):
-        // 章鱼长矛 (1103*06), 电子宠物 (1401*06), 南瓜灯笼 (1401*07), 布偶蛇杖 (1403*09)
-        const GACHA_ONLY_WEAPON_FAMILIES: &[(u32, u32)] =
-            &[(1103, 6), (1401, 6), (1401, 7), (1403, 9)];
-        let unlocked_weapon_fams: std::collections::BTreeSet<(u32, u32)> = unlocked_ids
-            .iter()
-            .copied()
-            .filter(|&id| id >= 1_100_000 && self.weapon_row(id).is_some())
-            .map(Self::weapon_family_key)
-            .filter(|fam| !GACHA_ONLY_WEAPON_FAMILIES.contains(fam))
-            .collect();
-        let unlocked_armor_fams: std::collections::BTreeSet<(u32, u32)> = unlocked_ids
-            .iter()
-            .copied()
-            .filter(|&id| self.armor_row(id).is_some())
-            .map(Self::armor_family_key)
-            .collect();
+        let (unlocked_weapon_fams, unlocked_armor_fams) = self.unlocked_gear_families(unlocked_ids);
 
         let weights = Self::world_chest_quality_weights(world_level_wire, mods);
         let rolled_q = Self::pick_weighted_quality(weights, mix.rotate_right(11));
@@ -6186,17 +6333,20 @@ impl Catalog {
         .filter(|&id| self.item_row(id).is_some() && self.item_in_battle_bag(id))
         .collect();
         let mut loot = Vec::new();
-        let pick = |list: &[u32], salt: u64| -> Option<u32> {
+        let pick = |list: &[u32], roll: u64| -> Option<u32> {
             if list.is_empty() {
                 return None;
             }
-            let idx = usize::try_from(mix.wrapping_add(salt) % (list.len() as u64)).unwrap_or(0);
+            let idx = usize::try_from(roll % (list.len() as u64)).unwrap_or(0);
             Some(list[idx])
         };
+        // The piece needs a roll of its own: `mix` is always even here for weapons and odd for
+        // armor, which would leave out every other kind of a list with an even length.
+        let gear_roll = reward_entropy(mix, 5);
         let gear_choice = if mix & 1 == 0 {
-            pick(&weapons, 0).or_else(|| pick(&armors, 0))
+            pick(&weapons, gear_roll).or_else(|| pick(&armors, gear_roll))
         } else {
-            pick(&armors, 0).or_else(|| pick(&weapons, 0))
+            pick(&armors, gear_roll).or_else(|| pick(&weapons, gear_roll))
         };
         let share = self.chest_yield(mods.daily_opens_so_far);
         let keep = |salt: usize| (reward_entropy(mix, salt) % 10_000) as f64 / 10_000.0 < share;
@@ -6218,7 +6368,7 @@ impl Catalog {
         };
         let toy_count = (0..toy_count).filter(|&n| keep(2 + n)).count() as u32;
         if toy_count > 0
-            && let Some(mat_id) = pick(&materials, 7)
+            && let Some(mat_id) = pick(&materials, mix.wrapping_add(7))
         {
             loot.push((mat_id, toy_count));
         }
@@ -6291,21 +6441,7 @@ impl Catalog {
         mix = (mix ^ (mix >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         mix ^= mix >> 31;
 
-        const GACHA_ONLY_WEAPON_FAMILIES: &[(u32, u32)] =
-            &[(1103, 6), (1401, 6), (1401, 7), (1403, 9)];
-        let unlocked_weapon_fams: std::collections::BTreeSet<(u32, u32)> = unlocked_ids
-            .iter()
-            .copied()
-            .filter(|&id| id >= 1_100_000 && self.weapon_row(id).is_some())
-            .map(Self::weapon_family_key)
-            .filter(|fam| !GACHA_ONLY_WEAPON_FAMILIES.contains(fam))
-            .collect();
-        let unlocked_armor_fams: std::collections::BTreeSet<(u32, u32)> = unlocked_ids
-            .iter()
-            .copied()
-            .filter(|&id| self.armor_row(id).is_some())
-            .map(Self::armor_family_key)
-            .collect();
+        let (unlocked_weapon_fams, unlocked_armor_fams) = self.unlocked_gear_families(unlocked_ids);
 
         let target_q = target_quality.clamp(0, 4);
         let mut pool: Vec<u32> = self
@@ -6419,21 +6555,7 @@ impl Catalog {
         let rolled_q = Self::pick_weighted_quality(weights, mix.rotate_right(13));
         let max_q = weights.iter().rposition(|&w| w > 0).unwrap_or(0) as u32;
 
-        const GACHA_ONLY_WEAPON_FAMILIES: &[(u32, u32)] =
-            &[(1103, 6), (1401, 6), (1401, 7), (1403, 9)];
-        let unlocked_weapon_fams: std::collections::BTreeSet<(u32, u32)> = unlocked_ids
-            .iter()
-            .copied()
-            .filter(|&id| id >= 1_100_000 && self.weapon_row(id).is_some())
-            .map(Self::weapon_family_key)
-            .filter(|fam| !GACHA_ONLY_WEAPON_FAMILIES.contains(fam))
-            .collect();
-        let unlocked_armor_fams: std::collections::BTreeSet<(u32, u32)> = unlocked_ids
-            .iter()
-            .copied()
-            .filter(|&id| self.armor_row(id).is_some())
-            .map(Self::armor_family_key)
-            .collect();
+        let (unlocked_weapon_fams, unlocked_armor_fams) = self.unlocked_gear_families(unlocked_ids);
 
         let collect_gear = |target_q: Option<u32>, only_unlocked: bool| -> Vec<u32> {
             self.rows("Weapon", "weapon")
@@ -7075,14 +7197,10 @@ mod turntable_tests {
         let close = parse_cn_datetime("2028-12-31 23:59:59").unwrap();
         for now in [parse_cn_datetime("2026-12-14 12:00:00").unwrap(), close] {
             let active = catalog.active_turntable_activities(now);
-            assert_eq!(active.len(), 24);
+            assert_eq!(active.len(), 28);
             assert_eq!(
                 active.iter().map(|x| x.1).collect::<Vec<_>>(),
-                (7001..=7002)
-                    .chain(7004..=7014)
-                    .chain(7018..=7023)
-                    .chain(7025..=7029)
-                    .collect::<Vec<_>>()
+                (7001..=7014).chain(7016..=7029).collect::<Vec<_>>()
             );
             assert_eq!(active[0].0, 260212013);
             for (id, cfg, start, end) in active {
@@ -7319,6 +7437,55 @@ mod w2a2_tests {
     fn pinned() -> Catalog {
         let path = std::path::PathBuf::from(std::env::var_os("LH_TEST_CN_CATALOG").unwrap());
         Catalog::load_cn_nov25(&path).unwrap()
+    }
+
+    #[test]
+    #[ignore = "requires pinned CN catalog via LH_TEST_CN_CATALOG"]
+    fn pinned_banner_weapons_drop_only_after_one_was_owned() {
+        use std::collections::BTreeSet;
+        let cat = pinned();
+        let starter = BTreeSet::from([1_101_101_u32, 2_115_001, 2_125_001]);
+        let kinds_dropped = |unlocked: &BTreeSet<u32>| {
+            let mut from = [BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
+            for seed in 0..60_u64 {
+                let chest = cat.world_chest_loot_for_unlocked(1, 0, 10101, true, 5, seed, unlocked);
+                let monster = cat.roll_overworld_monster_drop_gear(5, seed, unlocked);
+                let (side, _) = cat.dungeon_side_chest_loot_v1(55001, 55101, 1, 5, seed, unlocked);
+                let ids = [
+                    chest.iter().map(|&(id, _)| id).collect::<Vec<u32>>(),
+                    monster.iter().map(|drop| drop.item_id).collect(),
+                    side.iter().map(|&(id, _)| id).collect(),
+                ];
+                for (kinds, ids) in from.iter_mut().zip(ids) {
+                    kinds.extend(ids.into_iter().filter_map(|id| {
+                        if cat.weapon_row(id).is_some() {
+                            Some(Catalog::weapon_family_key(id))
+                        } else {
+                            cat.armor_row(id).map(|_| Catalog::armor_family_key(id))
+                        }
+                    }));
+                }
+            }
+            from
+        };
+        let ordinary = BTreeSet::from([
+            Catalog::weapon_family_key(1_101_101),
+            Catalog::armor_family_key(2_115_001),
+            Catalog::armor_family_key(2_125_001),
+        ]);
+        for kinds in kinds_dropped(&starter) {
+            assert_eq!(kinds, ordinary);
+        }
+        // Octopus spear, electronic pet, pumpkin lantern and plush snake staff.
+        for owned in [1_103_406_u32, 1_401_406, 1_401_407, 1_403_409] {
+            let mut unlocked = starter.clone();
+            unlocked.insert(owned);
+            let mut want = ordinary.clone();
+            want.insert(Catalog::weapon_family_key(owned));
+            for kinds in kinds_dropped(&unlocked) {
+                assert_eq!(kinds, want, "{owned}");
+            }
+        }
     }
 
     #[test]
@@ -7685,10 +7852,7 @@ fn hotfix_w3_catalog_master_abyss_and_chest_evidence() {
     let example = catalog.world_chest_loot_for_unlocked(1, 0, 10101, true, 5, 21, &unlocked);
     assert!(!example.is_empty());
     assert!(example.iter().all(|&(id, _)| {
-        id != 102
-            && catalog.item_tag(id) != Some(21)
-            && catalog.item_tag(id) != Some(5)
-            && !matches!(Catalog::weapon_family_key(id), (1103, 6))
+        id != 102 && catalog.item_tag(id) != Some(21) && catalog.item_tag(id) != Some(5)
     }));
     unlocked.clear();
 }

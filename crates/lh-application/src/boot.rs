@@ -858,18 +858,20 @@ fn project(catalog: &Catalog, q: Query, saved: SavedBoot) -> Result<Reply, BootP
             }
         }),
         BossRush(season) => {
-            let mut rsp = if saved.body.is_some() {
-                wire!(
-                    BossRushInfoRsp,
-                    selected(q, row()?, "seasons", i64::from(season), |id| (0
-                        ..=i64::from(u32::MAX))
-                        .contains(&id))?
-                )
+            // A save from another server may know older seasons only.
+            let known = if saved.body.is_some() {
+                optional_selected(q, row()?, "seasons", i64::from(season), |id| {
+                    (0..=i64::from(u32::MAX)).contains(&id)
+                })?
             } else {
-                pb::BossRushInfoRsp {
+                None
+            };
+            let mut rsp = match known {
+                Some(entry) => wire!(BossRushInfoRsp, entry),
+                None => pb::BossRushInfoRsp {
                     status: OK,
                     info: None,
-                }
+                },
             };
             if let Some(window) = catalog.boss_rush_window(season) {
                 let info = rsp.info.get_or_insert_with(|| pb::BossRushInfo {
@@ -877,11 +879,16 @@ fn project(catalog: &Catalog, q: Query, saved: SavedBoot) -> Result<Reply, BootP
                     current_stage_index: -1,
                     ..Default::default()
                 });
-                if info.start_time == 0 {
-                    info.start_time = window.start;
-                }
-                if info.end_time == 0 {
-                    info.end_time = window.end;
+                // The client reads these three as milliseconds and `challenge_end_time` as seconds:
+                // `BossRushModel.UpdateInfo`.
+                for (field, value) in [
+                    (&mut info.start_time, window.start),
+                    (&mut info.end_time, window.end),
+                    (&mut info.show_rank_time, window.show_rank),
+                ] {
+                    if *field == 0 {
+                        *field = value.saturating_mul(1_000);
+                    }
                 }
             }
             Reply::BossRushInfoRsp(rsp)

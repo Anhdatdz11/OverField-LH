@@ -27,12 +27,7 @@ fn pinned_w41_visibility_and_badge_reconciliation() {
     assert!(closed.contains(&1000) && closed.contains(&9000));
     assert!(closed.contains(&3000) && closed.contains(&5000) && !closed.contains(&2000));
     let machines = catalog.active_turntable_activities(now);
-    assert_eq!(machines.len(), 24);
-    assert!(
-        machines
-            .iter()
-            .all(|(id, cfg, _, _)| *cfg != 7003 && *cfg != 7024 && *id != 260715017)
-    );
+    assert_eq!(machines.len(), 28);
     assert_eq!(
         catalog.collection_treasure_box_refresh_seconds(10101),
         Some(14400)

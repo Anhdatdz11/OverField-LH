@@ -11,6 +11,7 @@ pub mod food;
 pub mod gacha;
 pub mod garden_activity;
 pub mod life;
+pub mod potion;
 pub mod progress_fact;
 pub mod progression;
 pub mod scene;

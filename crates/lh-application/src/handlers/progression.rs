@@ -405,6 +405,12 @@ pub trait ProgressionRepository: BatchInventoryRepository {
         prefix: &str,
     ) -> impl Future<Output = Result<u32, StoreError>> + Send;
 
+    /// What the player found in every world, the same facts the map page shows.
+    fn exploration_snapshot(
+        &mut self,
+        player: PlayerId,
+    ) -> impl Future<Output = Result<crate::boot::UnifiedExplorationSnapshot, StoreError>> + Send;
+
     fn is_story_rewarded(
         &mut self,
         player: PlayerId,
@@ -492,6 +498,51 @@ pub trait ProgressionRepository: BatchInventoryRepository {
     ) -> impl Future<Output = Result<bool, StoreError>> + Send;
 }
 
+/// Whether the chapter of a story is open. A refusal is logged: the client asks for the same before
+/// it offers the chapter, so it should never happen in normal play.
+async fn story_chapter_open(
+    tx: &mut impl ProgressionRepository,
+    catalog: &lh_catalog::Catalog,
+    player: PlayerId,
+    story_id: u32,
+) -> Result<bool, StoreError> {
+    let Some(rules) = catalog.story_chapter_requirements(story_id) else {
+        return Ok(true);
+    };
+    for story in rules.earlier {
+        if !tx.is_story_rewarded(player, story).await? {
+            tracing::warn!(
+                player_id = player.0,
+                story_id,
+                story,
+                "earlier chapter is not finished"
+            );
+            return Ok(false);
+        }
+    }
+    if let Some((scene, percent)) = rules.explored
+        && let Some(total) = catalog.scene_progress_total(scene).map(u64::from)
+    {
+        let snapshot = tx.exploration_snapshot(player).await?;
+        let found = u64::from(crate::boot::compute_scene_process(
+            catalog, &snapshot, scene,
+        ));
+        // `SceneConfigData.GetProgress` rounds the share to a hundredth of a percent.
+        if (found * 20_000 + total) / (2 * total) < u64::from(percent) * 100 {
+            tracing::warn!(
+                player_id = player.0,
+                story_id,
+                scene,
+                found,
+                total,
+                "world is not explored enough"
+            );
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 impl<S> SubsystemHandler<S> for Progression
 where
     S: UnitOfWork + ProgressionReader,
@@ -557,12 +608,9 @@ where
                     tx.mark_level_reward_claimed(ctx.player, req.level).await?;
                     let grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
                     let events = crate::handlers::item_ops::item_received_events(&grant);
-                    let progress = if events.is_empty() {
-                        Default::default()
-                    } else {
+                    let progress =
                         crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events)
-                            .await?
-                    };
+                            .await?;
                     Ok((grant, progress))
                 }
                 .await;
@@ -706,21 +754,10 @@ where
                         {
                             return Err(DomainError::NotEligible.into());
                         }
-                        if let Some((lv_unlock, pre_chapter, pre_stories)) =
-                            ctx.catalog.story_chapter_requirements(req.quest_id)
+                        if !story_chapter_open(&mut tx, ctx.catalog, ctx.player, req.quest_id)
+                            .await?
                         {
-                            if lv_unlock > 0
-                                && tx.player_level_and_exp(ctx.player).await?.0 < lv_unlock
-                            {
-                                return Err(DomainError::NotEligible.into());
-                            }
-                            if pre_chapter.is_some() {
-                                for prev_id in pre_stories {
-                                    if !tx.is_story_rewarded(ctx.player, prev_id).await? {
-                                        return Err(DomainError::NotEligible.into());
-                                    }
-                                }
-                            }
+                            return Err(DomainError::NotEligible.into());
                         }
                     }
                     validate_quest_accept(existing.as_ref().map(|q| q.status))?;
@@ -840,21 +877,10 @@ where
                             tx.load_onboarding(ctx.player).await?.as_ref(),
                         );
                         if new_account
-                            && let Some((lv_unlock, pre_chapter, pre_stories)) =
-                                ctx.catalog.story_chapter_requirements(req.quest_id)
+                            && !story_chapter_open(&mut tx, ctx.catalog, ctx.player, req.quest_id)
+                                .await?
                         {
-                            if lv_unlock > 0
-                                && tx.player_level_and_exp(ctx.player).await?.0 < lv_unlock
-                            {
-                                return Err(DomainError::NotEligible.into());
-                            }
-                            if pre_chapter.is_some() {
-                                for prev_id in pre_stories {
-                                    if !tx.is_story_rewarded(ctx.player, prev_id).await? {
-                                        return Err(DomainError::NotEligible.into());
-                                    }
-                                }
-                            }
+                            return Err(DomainError::NotEligible.into());
                         }
                         let chain = ctx.catalog.story_quest_chain(req.quest_id);
                         if chain.is_empty() {
@@ -907,12 +933,9 @@ where
                                 },
                             );
                         }
-                        let progress = if events.is_empty() {
-                            Default::default()
-                        } else {
+                        let progress =
                             crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events)
-                                .await?
-                        };
+                                .await?;
                         let rsp = pb::ClaimQuestRewardRsp {
                             status: OK,
                             quest: Some(quest_wire(&tail)),
@@ -1263,12 +1286,9 @@ where
                     )
                     .await?;
                     let events = crate::handlers::item_ops::item_received_events(&grant);
-                    let progress = if events.is_empty() {
-                        Default::default()
-                    } else {
+                    let progress =
                         crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events)
-                            .await?
-                    };
+                            .await?;
                     let rsp = pb::GetOneAchieveAwardRsp {
                         status: OK,
                         rewards: grant.details.clone(),
@@ -1371,12 +1391,9 @@ where
                     )
                     .await?;
                     let events = crate::handlers::item_ops::item_received_events(&grant);
-                    let progress = if events.is_empty() {
-                        Default::default()
-                    } else {
+                    let progress =
                         crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events)
-                            .await?
-                    };
+                            .await?;
                     let rsp = pb::GetAchieveGroupAwardRsp {
                         status: OK,
                         rewards: grant.details.clone(),
@@ -1559,12 +1576,9 @@ where
                     )
                     .await?;
                     let events = crate::handlers::item_ops::item_received_events(&grant);
-                    let progress = if events.is_empty() {
-                        Default::default()
-                    } else {
+                    let progress =
                         crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events)
-                            .await?
-                    };
+                            .await?;
                     let rsp = pb::ManualFlagRewardRsp {
                         status: OK,
                         flag: Some(pb::ManualFlag {

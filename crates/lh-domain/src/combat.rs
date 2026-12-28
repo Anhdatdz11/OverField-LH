@@ -74,16 +74,24 @@ pub enum BossRushPhase {
     Fighting,
 }
 
-pub fn validate_boss_result(
+/// Damage one team adds to a challenge whose boss has `remaining` health left.
+///
+/// Client 1.1.12.0 sums the hits as `float` (`MonsterAllNodeController.OnHpChanged`) and counts health
+/// the boss healed again, so the sum is close to the health, not equal to it. A win is all of it.
+pub fn boss_damage_counted(
     damage: u64,
     win: bool,
-    hp: u64,
+    remaining: u64,
     duration: lh_types::DurationMs,
-) -> Result<(), DomainError> {
-    if duration.0 == 0 || hp == 0 || damage > hp || win != (damage == hp) {
+) -> Result<u64, DomainError> {
+    if duration.0 == 0 || remaining == 0 {
         return Err(DomainError::InvalidInput);
     }
-    Ok(())
+    Ok(if win {
+        remaining
+    } else {
+        damage.min(remaining)
+    })
 }
 
 pub const BATTLE_STATE_START: i32 = 0;
@@ -144,16 +152,10 @@ pub fn compute_dungeon_stars_ms(elapsed_ms: u64, timers_secs: [u32; 3]) -> u32 {
     0
 }
 
-pub fn compute_boss_rush_score(damage_hp: u64, max_hp: u64, win: bool) -> u64 {
-    let cap = max_hp.max(1);
-    let clamped = damage_hp.min(cap);
-    if win { cap } else { clamped }
-}
-
 pub fn validate_boss_rush_stage_team(
     characters: &[u32],
     owned: &BTreeSet<u32>,
-    used_elsewhere: &BTreeSet<u32>,
+    already_fought: &BTreeSet<u32>,
 ) -> Result<Vec<u32>, DomainError> {
     let mut seen = BTreeSet::new();
     let mut clean = Vec::new();
@@ -161,7 +163,7 @@ pub fn validate_boss_rush_stage_team(
         if cid == 0 {
             continue;
         }
-        if !owned.contains(&cid) || used_elsewhere.contains(&cid) || !seen.insert(cid) {
+        if !owned.contains(&cid) || already_fought.contains(&cid) || !seen.insert(cid) {
             return Err(DomainError::NotEligible);
         }
         clean.push(cid);
@@ -206,8 +208,6 @@ mod tests {
         assert_eq!(compute_dungeon_stars_ms(200_001, [200, 150, 100]), 0);
         assert_eq!(compute_dungeon_stars_ms(999_999, [0, 0, 0]), 0);
         assert_eq!(compute_dungeon_stars(999_999, [0, 0, 0]), 0);
-        assert_eq!(compute_boss_rush_score(999_999, 500_000, false), 500_000);
-        assert_eq!(compute_boss_rush_score(100, 500_000, true), 500_000);
 
         let owned: BTreeSet<u32> = [101, 102, 103].into_iter().collect();
         let locked: BTreeSet<u32> = [102].into_iter().collect();
@@ -249,10 +249,15 @@ mod lifecycle_tests {
             }),
             None
         );
-        assert!(validate_boss_result(2_600_001, true, 2_600_000, DurationMs(500)).is_err());
-        assert!(validate_boss_result(2_600_000, true, 2_600_000, DurationMs(0)).is_err());
-        assert!(validate_boss_result(2_599_999, true, 2_600_000, DurationMs(500)).is_err());
-        assert!(validate_boss_result(2_600_000, true, 2_600_000, DurationMs(500)).is_ok());
+        let counted = |damage, win, remaining, ms| {
+            boss_damage_counted(damage, win, remaining, DurationMs(ms)).ok()
+        };
+        assert_eq!(counted(2_599_987, true, 2_600_000, 500), Some(2_600_000));
+        assert_eq!(counted(2_600_004, true, 2_600_000, 500), Some(2_600_000));
+        assert_eq!(counted(1_000, false, 2_600_000, 500), Some(1_000));
+        assert_eq!(counted(9_999_999, false, 2_600_000, 500), Some(2_600_000));
+        assert_eq!(counted(2_600_000, true, 2_600_000, 0), None);
+        assert_eq!(counted(1_000, false, 0, 500), None);
     }
 
     #[test]

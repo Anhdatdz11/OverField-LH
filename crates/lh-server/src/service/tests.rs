@@ -30,6 +30,7 @@ mod w4_5_runtime_fixes;
 mod w4_6_runtime_fixes;
 mod w4_8_onboarding_and_gacha;
 mod w4_multiplayer;
+mod w6_1_fixes;
 mod wiki_audit_rules;
 use crate::fixture::synthetic_canonical;
 use lh_application::canonical::{CanonicalImport, import_canonical};

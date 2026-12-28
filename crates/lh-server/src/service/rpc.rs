@@ -3,6 +3,7 @@ use crate::{fixture::OK, m1};
 use anyhow::{Result, bail};
 use lh_application::{
     change_sign,
+    handlers::item_ops::stack_detail,
     layout::{FurnitureRules, GardenAccessContext, LayoutEdit, edit_layout},
     state::{Cosmetic, StateChange, StateEffect, mutate_state},
 };
@@ -191,19 +192,35 @@ pub(super) async fn active_frames(
             };
             let result = match Birthday::from_request(request.birthday, year) {
                 Ok(birthday) => {
-                    mutate_state(
+                    lh_application::state::rename(
                         store,
+                        mode.catalog()?,
                         player,
-                        StateChange::Rename {
-                            nickname: request.nick_name.clone(),
-                            birthday,
-                        },
+                        request.nick_name.clone(),
+                        birthday,
                     )
                     .await
                 }
                 Err(error) => Err(error.into()),
             };
-            let code = status(result);
+            let code = match result {
+                Ok(paid) => {
+                    if let Some((item, balance)) = paid {
+                        notices.push(reply.message(
+                            cmd::PACK_NOTICE,
+                            OK,
+                            &pb::PackNotice {
+                                status: OK,
+                                items: vec![stack_detail(mode.catalog()?, item, balance)],
+                                ..Default::default()
+                            },
+                            false,
+                        ));
+                    }
+                    OK
+                }
+                Err(error) => status(Err::<(), _>(error)),
+            };
             reply.message(
                 cmd::CHANGE_NICK_NAME_RSP,
                 code,

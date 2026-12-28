@@ -516,11 +516,8 @@ where
         };
         let grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         Ok((grant, progress))
     }
     .await;
@@ -638,11 +635,8 @@ where
             }
         }
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         Ok((claimed, grant, progress))
     }
     .await;
@@ -888,11 +882,8 @@ where
             return Err(DomainError::AlreadyClaimed.into());
         }
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::BlessTreeUnlockRsp {
             status: OK,
             def_id: req.def_id,

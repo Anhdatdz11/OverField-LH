@@ -558,6 +558,22 @@ async fn require_character(
 }
 
 impl StateRepository for SqliteRepository {
+    async fn nickname(&mut self, player: PlayerId) -> Result<Option<String>, StoreError> {
+        // A new account starts with the name of its profile, and the game still asks for one.
+        sqlx::query_scalar(
+            "SELECT COALESCE(nickname, CASE WHEN EXISTS (
+                 SELECT 1 FROM player_onboarding o
+                 WHERE o.player_id = p.player_id AND o.origin = 'new_day0'
+             ) THEN NULL ELSE player_name END)
+             FROM players p WHERE player_id = ?",
+        )
+        .bind(player.0)
+        .fetch_optional(&mut *self.0)
+        .await
+        .map_err(backend)?
+        .ok_or(StoreError::MissingPlayer)
+    }
+
     async fn mutate_state(
         &mut self,
         id: PlayerId,

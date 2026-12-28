@@ -1028,6 +1028,13 @@ impl ProgressionRepository for SqliteRepository {
         Ok(u32::try_from(count.max(0)).unwrap_or(u32::MAX))
     }
 
+    async fn exploration_snapshot(
+        &mut self,
+        player: PlayerId,
+    ) -> Result<lh_application::boot::UnifiedExplorationSnapshot, StoreError> {
+        crate::exploration::load_unified_exploration_with_conn(&mut self.0, player).await
+    }
+
     async fn is_story_rewarded(
         &mut self,
         player: PlayerId,

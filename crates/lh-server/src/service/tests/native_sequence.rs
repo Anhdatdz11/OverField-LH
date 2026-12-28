@@ -50,6 +50,16 @@ struct Server {
     _directory: tempfile::TempDir,
 }
 
+/// The garden's weather can change every minute, and a notice about it would shift the packet
+/// numbers these tests expect.
+struct StoppedClock;
+
+impl lh_application::ports::Clock for StoppedClock {
+    fn unix_millis(&self) -> i64 {
+        1_798_430_400_000
+    }
+}
+
 impl Server {
     async fn start() -> Self {
         Self::start_with_visitor(false).await
@@ -116,6 +126,7 @@ impl Server {
                         catalog: Some(catalog),
                         credential: Some(credential()),
                         local_accounts,
+                        host_clock: Some(std::sync::Arc::new(StoppedClock)),
                         ..Mode::default()
                     },
                     shutdown,

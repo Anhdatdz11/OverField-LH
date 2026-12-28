@@ -74,7 +74,8 @@ pub fn explore_item_count(item_id: u32, minutes: u32) -> u32 {
     .max(1)
 }
 
-/// A two hour expedition can bring back a ticket (wiki `REF-0180`, odds are `L`).
+/// A two hour expedition can bring back a ticket (wiki `REF-0180`: "完成中级两小时探索", odds are `L`).
+/// The game has a single two hour area, 10201, and it is the middle one the wiki means.
 pub fn explore_finds_ticket(minutes: u32, entropy: u64) -> bool {
     minutes == 120 && entropy % 100 < 5
 }

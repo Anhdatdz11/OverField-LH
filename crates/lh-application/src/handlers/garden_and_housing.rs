@@ -385,31 +385,15 @@ where
     )
     .await
     {
-        Ok(change) => {
-            let replayed = change.replay;
-            let mut out = reply_bytes(
-                cmd::HANDING_FURNITURE_RSP,
-                OK,
-                pb::HandingFurnitureRsp {
-                    status: OK,
-                    furniture_id: change.hand_id,
-                }
-                .encode_to_vec(),
-            );
-            if !replayed {
-                let mut tx = ctx.store.begin().await?;
-                let progress = crate::progress_engine::consume(
-                    &mut tx,
-                    ctx,
-                    ctx.request_key,
-                    vec![lh_domain::progress_fact::ProgressEvent::FurnitureHanded],
-                )
-                .await;
-                let progress = crate::finish(tx, progress).await?;
-                crate::progress_engine::publish(&mut out, progress);
+        Ok(change) => Ok(reply_bytes(
+            cmd::HANDING_FURNITURE_RSP,
+            OK,
+            pb::HandingFurnitureRsp {
+                status: OK,
+                furniture_id: change.hand_id,
             }
-            Ok(out)
-        }
+            .encode_to_vec(),
+        )),
         Err(err) => {
             let status = map_status(&err);
             Ok(reply_bytes(

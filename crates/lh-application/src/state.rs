@@ -1,10 +1,12 @@
 //! Schema v3 state and wire-independent use cases.
 use crate::{
     ServiceError, finish,
-    ports::{Repository, UnitOfWork},
+    handlers::item_ops::{BatchInventoryRepository, spend_stackable},
+    ports::{Repository, StoreError, UnitOfWork},
 };
 use lh_domain::{
     Appearance, Birthday, DomainError, HideFlags, Outfit, Placement, PlayerTags, WorldProgress,
+    economy::parse_currency_pair,
 };
 use lh_types::{PlayerId, PlayerLabel, WorldLevelDb};
 use serde::{Deserialize, Serialize};
@@ -293,6 +295,12 @@ pub enum StateEffect {
 }
 
 pub trait StateRepository: Repository {
+    /// The name the player chose, here or on the original server, if there is one yet.
+    fn nickname(
+        &mut self,
+        player: PlayerId,
+    ) -> impl Future<Output = Result<Option<String>, StoreError>> + Send;
+
     fn mutate_state(
         &mut self,
         player: PlayerId,
@@ -308,11 +316,47 @@ pub async fn mutate_state<S: UnitOfWork>(
 where
     for<'a> S::Transaction<'a>: StateRepository,
 {
-    if matches!(&change, StateChange::Rename { nickname, .. } if nickname.trim().is_empty()) {
+    let mut tx = store.begin().await?;
+    let result = tx.mutate_state(player, change).await;
+    finish(tx, result).await
+}
+
+/// Renames the player, or sets the birthday, which the client sends with the same name again.
+/// Returns the paid item with its new balance.
+///
+/// Sources, client 1.1.12: the rename page shows and checks `Player_NameChange_CostCurrency`
+/// ("102:10") and leaves the payment to the server. The page of a new account that has no name yet
+/// (`UICreateNickNameSystem`) sends the same message and shows no price.
+pub async fn rename<S: UnitOfWork>(
+    store: &S,
+    catalog: &lh_catalog::Catalog,
+    player: PlayerId,
+    nickname: String,
+    birthday: Option<Birthday>,
+) -> Result<Option<(u32, i64)>, ServiceError>
+where
+    for<'a> S::Transaction<'a>: StateRepository + BatchInventoryRepository,
+{
+    if nickname.trim().is_empty() {
         return Err(DomainError::EmptyNickname.into());
     }
     let mut tx = store.begin().await?;
-    let result = tx.mutate_state(player, change).await;
+    let result = async {
+        let current = tx.nickname(player).await?;
+        let paid = match catalog
+            .global_config_str("Player_NameChange_CostCurrency")
+            .and_then(parse_currency_pair)
+        {
+            Some((item, price)) if current.is_some_and(|name| name != nickname) => {
+                Some((item, spend_stackable(&mut tx, player, item, price).await?))
+            }
+            _ => None,
+        };
+        tx.mutate_state(player, StateChange::Rename { nickname, birthday })
+            .await?;
+        Ok(paid)
+    }
+    .await;
     finish(tx, result).await
 }
 

@@ -570,12 +570,7 @@ where
                             .catalog
                             .global_config_u32("Fashion_DyeStuff_Num")
                             .ok_or(StoreError::MissingConfig)?;
-                        let cap = ctx
-                            .catalog
-                            .global_config_u32("Fashion_dye_ProbabilityAdd")
-                            .unwrap_or(10);
-                        let (next, triggered) =
-                            advance_dye_pity(unsaved.total_guarantee_dye_num, cap);
+                        let (next, triggered) = advance_dye_pity(unsaved.total_guarantee_dye_num);
                         let (picture_id, params) = lh_domain::fashion::LocalRules::swirl_v1(
                             req.outfit_id,
                             dye_item_id,

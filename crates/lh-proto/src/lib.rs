@@ -357,7 +357,9 @@ pub fn classify_outcome(message: MsgId, status: i32) -> RpcOutcomeClass {
         | ACTIVITY_GIFT_DATA_NOTICE
         | MODULE_CLOSE_NOTICE
         | ACTIVITY_TURNTABLE_DATA_NOTICE
-        | GM_RECOMMEND_CHANNEL_NOTICE => &[],
+        | GM_RECOMMEND_CHANNEL_NOTICE
+        | INTERVAL_CHANGE_NOTICE
+        | PLAYER_BUFF_NOTICE => &[],
         PLAYER_SCENE_SYNC_DATA_NOTICE => &[17],
         CHANGE_NICK_NAME_RSP => &[6, 7, 8, 9, 13],
         CHANGE_SIGN_RSP => &[6, 7, 8],
@@ -484,6 +486,8 @@ mod tests {
         assert_eq!(classify_outcome(MODULE_CLOSE_NOTICE, 1), Success);
         assert_eq!(classify_outcome(ACTIVITY_TURNTABLE_DATA_NOTICE, 1), Success);
         assert_eq!(classify_outcome(GM_RECOMMEND_CHANNEL_NOTICE, 1), Success);
+        assert_eq!(classify_outcome(INTERVAL_CHANGE_NOTICE, 1), Success);
+        assert_eq!(classify_outcome(PLAYER_BUFF_NOTICE, 1), Success);
         assert_eq!(classify_outcome(GACHA_RSP, 1325), ExpectedGameplayRejection);
         assert_eq!(
             classify_outcome(PLAYER_VITALITY_BUY_RSP, 1361),

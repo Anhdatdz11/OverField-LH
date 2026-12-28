@@ -540,11 +540,8 @@ where
             items: grant.details.clone(),
         };
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         tx.save_scoped_receipt(
             ctx.player,
             ctx.request_key,

@@ -736,9 +736,9 @@ where
             cmd::COLLECT_VOICE_REGION_REQ => handle_voice_region(ctx, frame.payload).await,
             cmd::COLLECT_MOON_REQ => handle_collect_moon(ctx, frame.payload).await,
             cmd::GET_COLLECT_MOON_INFO_REQ => {
-                handle_get_collect_moon_info(ctx, frame.payload).await
+                handle_get_collect_moon_info(ctx, frame.payload, today).await
             }
-            cmd::EMOTION_MOON_INTERACT_REQ => handle_emotion_moon(ctx, frame.payload).await,
+            cmd::EMOTION_MOON_INTERACT_REQ => handle_emotion_moon(ctx, frame.payload, today).await,
             cmd::PLACE_MOON_SPOT_REQ => handle_place_moon_spot(ctx, frame.payload, now_secs).await,
             cmd::TREASURE_DIG_REQ => handle_treasure_dig(ctx, frame.payload).await,
             cmd::TREASURE_ILLUSTRATION_REWARD_REQ => {
@@ -1443,11 +1443,8 @@ where
                 },
             ]);
         }
-        let progress = if events.is_empty() {
-            crate::progress_engine::Delta::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let scene_scope = ctx
             .catalog
             .scene_visible_collection_items(ctx.room.scene_id);
@@ -1572,11 +1569,8 @@ where
             }
         };
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::CollectionRewardRsp {
             status: OK,
             collection_reward_data: Some(pb::PbCollectionRewardData {
@@ -2383,11 +2377,8 @@ where
         }
         tx.upsert_treasure_box(ctx.player, &row).await?;
         let events = crate::handlers::item_ops::item_received_events(&outcome);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::TreasureBoxPickupRsp {
             status: OK,
             items: outcome.details.clone(),
@@ -2542,6 +2533,9 @@ where
     }
 }
 
+/// Gathering in the world costs no energy, although `life_gather_item` lists one of item 11 for
+/// every plant and creature. The project owner recalls that the original server took none, and the
+/// Wiki names only cooking, fishing, weaving and crafting as uses of energy.
 async fn handle_gather<S>(
     ctx: &CommandContext<'_, S>,
     raw: &[u8],
@@ -2762,11 +2756,7 @@ where
                 point_key: format!("area:{area_id}"),
             });
         }
-        let delta = if facts.is_empty() {
-            crate::progress_engine::Delta::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, facts).await?
-        };
+        let delta = crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, facts).await?;
         let area_data = area_wire(&row);
         let bytes = if target_state == 0 {
             pb::AreaCloseRsp {
@@ -3155,11 +3145,8 @@ where
         .await?;
         let grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         Ok((grant, progress))
     }
     .await;
@@ -3193,21 +3180,54 @@ where
     }
 }
 
+/// How many passing miracles a scene shows a day. The game has the places but neither a number nor a
+/// period, so three a day, changing with the game day, is the project owner's choice (28/12/2026).
+const MIRACLES_A_DAY: usize = 3;
+
+/// Today's miracles that nobody has touched yet. One touched today keeps its place among the three,
+/// so touching it does not bring a fourth.
+fn miracles_of_the_day(
+    catalog: &Catalog,
+    scene_id: u32,
+    today: i64,
+    touched: &[MoonEntryRow],
+) -> Vec<u32> {
+    let touched: BTreeMap<u32, bool> = touched
+        .iter()
+        .map(|moon| (moon.entry_id, moon.data["day"] == today))
+        .collect();
+    catalog
+        .passing_miracles(scene_id, today)
+        .into_iter()
+        .filter(|id| touched.get(id).copied().unwrap_or(true))
+        .take(MIRACLES_A_DAY)
+        .filter(|id| !touched.contains_key(id))
+        .collect()
+}
+
+/// The client asks on entering a scene, and again after `CollectMoonInfoUpdateNotice`. A touched
+/// miracle stays on the list: its small moons can only be picked up while it is there.
 async fn handle_get_collect_moon_info<S>(
     ctx: &CommandContext<'_, S>,
     raw: &[u8],
+    today: i64,
 ) -> Result<HandlerOutput, ServiceError>
 where
     S: ExplorationReader + UnitOfWork,
 {
     let req: pb::GetCollectMoonInfoReq = decode(raw)?;
     let (moons, emotions) = ctx.store.load_moon_info(ctx.player, req.scene_id).await?;
+    let passing = miracles_of_the_day(ctx.catalog, req.scene_id, today, &emotions);
     let emotion_moons = emotions
         .into_iter()
         .map(|e| pb::EmotionMoonInfo {
             moon_id: e.entry_id,
             interacted: e.interacted,
         })
+        .chain(passing.into_iter().map(|moon_id| pb::EmotionMoonInfo {
+            moon_id,
+            interacted: false,
+        }))
         .collect();
     Ok(HandlerOutput::reply(OutboundCommand::message(
         cmd::GET_COLLECT_MOON_INFO_RSP,
@@ -3221,9 +3241,12 @@ where
     )))
 }
 
+/// Touching a miracle pays nothing by itself: it sets its small moons free, and each of those pays when
+/// it is picked up (`CollectionBigMoonController.OnCollectCoroutine`).
 async fn handle_emotion_moon<S>(
     ctx: &CommandContext<'_, S>,
     raw: &[u8],
+    today: i64,
 ) -> Result<HandlerOutput, ServiceError>
 where
     S: UnitOfWork,
@@ -3261,17 +3284,22 @@ where
         {
             return Err(DomainError::NotEligible.into());
         }
-        tx.upsert_moon_entry(
-            ctx.player,
-            "emotion_moon",
-            &MoonEntryRow {
-                entry_id: req.emotion_moon_id,
-                scene_id,
-                interacted: true,
-                data: json!({}),
-            },
-        )
-        .await?;
+        let known = tx
+            .load_moon_entry(ctx.player, "emotion_moon", req.emotion_moon_id)
+            .await?;
+        if known.is_none() {
+            tx.upsert_moon_entry(
+                ctx.player,
+                "emotion_moon",
+                &MoonEntryRow {
+                    entry_id: req.emotion_moon_id,
+                    scene_id,
+                    interacted: true,
+                    data: json!({ "day": today }),
+                },
+            )
+            .await?;
+        }
         Ok(pb::EmotionMoonInfo {
             moon_id: req.emotion_moon_id,
             interacted: true,
@@ -3680,11 +3708,8 @@ where
         let grant =
             settle_progress_reward(&mut tx, ctx.catalog, ctx.player, req.id, reward_id).await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::TreasureIllustrationRewardRsp {
             status: OK,
             archaeology_type: req.archaeology_type,
@@ -3777,11 +3802,8 @@ where
             settle_progress_reward(&mut tx, ctx.catalog, ctx.player, req.achieve_id, reward_id)
                 .await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rsp = pb::GetTreasureAchieveRewardRsp {
             status: OK,
             items: grant.details.clone(),

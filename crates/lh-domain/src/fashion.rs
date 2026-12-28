@@ -36,10 +36,15 @@ impl DyeColor {
     }
 }
 
-/// Advances dye guarantee counter (`Fashion_dye_ProbabilityAdd`, default 10).
-/// Triggers guarantee when `current + 1 >= cap` and resets counter to `0`.
-pub const fn advance_dye_pity(current: u32, cap: u32) -> (u32, bool) {
-    if cap == 0 || current.saturating_add(1) >= cap {
+/// Dyes after which the next one gives the chosen color for certain. Source: the text of the dye
+/// page, `Tips_Fashion_Color_Guarantee` (1082): "染色满5次后下一次必定100%染出选中的颜色". Its English
+/// and Korean versions say 10, but the Chinese one is the text of this client.
+/// `Fashion_dye_ProbabilityAdd` (10) is something else, the percentage that one color gets on top.
+pub const DYES_BEFORE_GUARANTEE: u32 = 5;
+
+/// Counts one dye. Returns the new count and whether this dye is the guaranteed one.
+pub const fn advance_dye_pity(current: u32) -> (u32, bool) {
+    if current >= DYES_BEFORE_GUARANTEE {
         (0, true)
     } else {
         (current + 1, false)
@@ -302,10 +307,12 @@ mod tests {
 
     #[test]
     fn dye_pity_triggers_at_cap_and_resets() {
-        for i in 0..9 {
-            assert_eq!(advance_dye_pity(i, 10), (i + 1, false));
+        for i in 0..5 {
+            assert_eq!(advance_dye_pity(i), (i + 1, false));
         }
-        assert_eq!(advance_dye_pity(9, 10), (0, true));
+        assert_eq!(advance_dye_pity(5), (0, true));
+        // A count from before W6.1.0, when the guarantee came with the tenth dye.
+        assert_eq!(advance_dye_pity(8), (0, true));
     }
 
     #[test]

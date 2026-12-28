@@ -591,7 +591,9 @@ impl SqliteStore {
     }
 }
 
-pub struct SqliteRepository(Transaction<'static, Sqlite>);
+/// One transaction. The second field holds the vitality, energy and gold that it spent and that the
+/// progress engine has not counted yet, by player and item.
+pub struct SqliteRepository(Transaction<'static, Sqlite>, BTreeMap<(PlayerId, u32), i64>);
 
 impl UnitOfWork for SqliteStore {
     type Transaction<'a> = SqliteRepository;
@@ -600,7 +602,7 @@ impl UnitOfWork for SqliteStore {
         self.pool
             .begin_with("BEGIN IMMEDIATE")
             .await
-            .map(SqliteRepository)
+            .map(|tx| SqliteRepository(tx, BTreeMap::new()))
             .map_err(backend)
     }
 }
@@ -720,6 +722,9 @@ impl Repository for SqliteRepository {
     }
 
     async fn commit(self) -> Result<(), StoreError> {
+        // A handler that spends one of these has to call `progress_engine::consume` before it
+        // commits, or the quests and achievements about spending miss it.
+        debug_assert!(self.1.is_empty(), "spent but not counted: {:?}", self.1);
         self.0.commit().await.map_err(backend)
     }
     async fn rollback(self) -> Result<(), StoreError> {

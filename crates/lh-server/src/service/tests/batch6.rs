@@ -4864,7 +4864,14 @@ async fn w3a_f38_f22_life_skill_study_timer_relog_force_study_and_craft_outcome(
         ))
         .await
         .unwrap();
-    let f_rsp: pb::LifeSkillLevelUpRsp = client.next().await.decode_message().unwrap();
+    // The server may tell the weather or the star tree at any moment.
+    let f_rsp: pb::LifeSkillLevelUpRsp = loop {
+        let frame = client.next().await;
+        if frame.msg_id() == cmd::LIFE_SKILL_LEVEL_UP_RSP {
+            break frame.decode_message().unwrap();
+        }
+        assert_eq!(frame.head.packet_id, 0, "{:?}", frame.msg_id());
+    };
     assert_eq!(
         (
             f_rsp.status,

@@ -10,7 +10,7 @@
 
 **Tiếng Việt** &nbsp;·&nbsp; [English](README.en.md)
 
-[![Milestone: W6.0.2](https://img.shields.io/badge/Milestone-W6.0.2-238636?style=flat-square)](CHANGELOG.md)
+[![Milestone: W6.1.0](https://img.shields.io/badge/Milestone-W6.1.0-238636?style=flat-square)](CHANGELOG.md)
 [![Rust: 1.98.1](https://img.shields.io/badge/Rust-1.98.1-CE422B?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Edition: 2024](https://img.shields.io/badge/Edition-2024-238636?style=flat-square)](Cargo.toml)
 ![SQLite: v3 schema](https://img.shields.io/badge/SQLite-v3%20schema-2776A8?style=flat-square&logo=sqlite&logoColor=white)
@@ -80,69 +80,19 @@ OverField-LH là một runtime máy chủ viết bằng Rust, hướng đến vi
 
 ## Cột mốc hiện tại
 
-**`W6.0.2` · 28/12/2026**
+**`W6.1.0` · 28/12/2026**
 
-- **Chơi qua giờ sang ngày mới** (4:00 sáng giờ Việt Nam) không còn bị báo "phiên bản đã cập nhật" và đưa về màn hình đăng nhập.
+Mở lại những phần chưa chơi được và đếm đủ những nhiệm vụ từng đứng yên:
 
-**`W6.0.1` · 28/12/2026**
-
-Bản vá nhỏ cho `W6.0.0`:
-
-- **Đăng nhập lại sau hơn 10 phút** sẽ bắt đầu ở quảng trường Rota, theo mốc trong dữ liệu game. Vào lại sớm hơn hoặc rớt mạng thì vẫn ở chỗ cũ.
-- **Bắt thú** nay có thể hụt. Thú càng ít máu càng dễ bắt, tỷ lệ tùy dụng cụ và là luật riêng của dự án vì game không ghi.
-- **Phân giải đồ vàng** cho chip bậc cao nhất với tỷ lệ 5%, theo dữ liệu game.
-
-**`W6.0.0` · 27/12/2026**
-
-Bản thay máu. Các bản `W5.x.x` đưa game chạy lại được; bản này viết lại nhiều luật chơi theo dữ liệu của game và sửa luôn những lỗi tìm thấy trên đường làm:
-
-- **Hầm luyện tập:** mỗi lượt gieo số món, phẩm chất và cấp độ của từng món. Chỉ rơi loại đồ và phẩm chất game có hiện; tỷ lệ là luật riêng của dự án vì game không ghi.
-- **Nguyên liệu ở hầm luyện tập** theo đúng số game hiện. Số chai năng lượng theo bảng ghi lại trên Wiki của người chơi, nhiều hơn hẳn trước.
-- **Vũ khí cần từng sở hữu** giờ rơi được ở hầm luyện tập, kể cả khi món cũ đã phân giải.
-- **Đánh nhân 3** cho ba phần thưởng độc lập, không còn lặp lại phần đầu.
-- **Tiến độ được đếm đủ:** nhiệm vụ của sự kiện hỗ trợ tân thủ, nhiệm vụ cây sao và thành tích của từng nhân vật. Trước đây nhiều mục đứng yên ở 0.
-- **Món ăn có hiệu ứng**, và **thám hiểm có thể tìm thấy vết nứt**. Trước đây cả hai đều không hoạt động.
-- **Túi quà** cho đủ những gì phần mô tả ghi. Nhiều túi từng cho thiếu hoặc không mở được.
-- **Cường hóa trang bị** không còn cộng dồn chỉ số sai.
-- **Tài khoản mới:** đồ khởi đầu, thứ tự mở khóa chức năng và rương không gian hướng dẫn theo dữ liệu game.
-- **Tắt game khi đang ở trong hầm** không còn làm mất cổng và rương trên bản đồ. Save đang bị kẹt sẽ tự hồi phục khi đăng nhập.
-
-Save cũ giữ nguyên mọi thứ đang có. Riêng trang bị đã cường hóa trở về chỉ số thật, nên nhân vật có thể yếu hơn trước.
-
-> [!NOTE]
-> Các phiên bản W5 trước đó có phần dính vấn đề về nguồn gốc. Ở giai đoạn đầu, phần backend do AI agent dựng chưa được kiểm tra kỹ, nên agent đã tự ý dùng tài liệu tham khảo ngoài phạm vi dự án. Những phần đó chưa làm trọn clean room và có nguy cơ vướng giấy phép của dự án khác. Sau khi chủ dự án kiểm tra lại và phát hiện, W6 đã triển khai lại chúng và chuyển sang hướng clean room.
->
-> Dự án này theo định hướng Game Preservation (bảo tồn game), nên "clean room" ở đây cũng được hiểu theo hướng đó: bám theo game gốc nhất có thể, không dùng mã của dự án máy chủ khác và không học hỏi các dự án máy chủ khác.
->
-> **Lưu ý:** "nhất có thể" là trong khả năng của chủ dự án, không phải lời bảo đảm khôi phục 100% trải nghiệm gốc theo nghĩa đen.
-
-**`W5.2.0` · 26/12/2026**
-
-Đợt sửa lớn về luật chơi, để phần thưởng và kỹ năng gần với game gốc hơn:
-
-- **Kỹ năng sống:** độ thành thạo tính theo nhiệm vụ của từng cấp, và các kỹ năng có tác dụng đúng như mô tả.
-- **Câu cá:** tốn thể lực, cá có kích thước khác nhau, một số loài chỉ cắn câu ban ngày hoặc ban đêm.
-- **Phần thưởng:** phân giải trang bị, hầm luyện tập, thám hiểm, rương và hộp tiếp tế theo bảng của game.
-- **Sách sưu tập:** ghép nội thất và dụng cụ trừ mảnh như game gốc; sách và tài liệu nhặt lên là biến mất khỏi bản đồ.
-- **Vào game nhanh hơn** với save có nhiều áp phích.
-
-**`W5.1.0` · 24/12/2026**
-
-Bản cập nhật lớn đầu tiên sau `W5.0-BetaTest-1.0`, tập trung sửa phần thưởng, tiến độ và dữ liệu lưu.
-
-- **Phần thưởng:** sự kiện, nhiệm vụ và nâng cấp khu vực chỉ trả thưởng khi đã hoàn thành; yêu cầu gửi lặp không bị tính hai lần.
-- **Tiến độ:** vật phẩm đã nhận vẫn được tính sau khi dùng hết; điểm danh nhận bù được những ngày đã đăng nhập.
-- **Vườn:** đồ nhấc lên không còn biến mất, số lượng đếm đúng và giới hạn trang trí tăng theo kỹ năng.
-- **Túi đồ và sưu tập:** sửa khắc ấn, đổi nội thất bằng mảnh, nhận thưởng khi đọc tài liệu.
-- **Nay đã được lưu:** danh sách mong muốn, kênh ưa thích và ô thuốc nhuộm.
-
-> [!WARNING]
-> Save đã mở bằng `W5.1.0` trở lên không mở lại được bằng `W5.0-BetaTest-1.0`. Hãy giữ một bản sao nếu bạn có thể muốn quay về. Launcher 1.1.0 tự sao lưu trước khi cập nhật.
+- **Diễn tập liên hợp** mở được, có xếp hạng và thưởng cuối mùa.
+- **Kỳ tích cầu nguyện** xuất hiện ngoài thế giới, và mảnh đá cầu nguyện kiếm được từ các việc thường ngày.
+- **Thuốc biến hình và trốn tìm** dùng được.
+- **Nhiều nhiệm vụ, thành tích và mục Battle Pass** từng đứng yên nay được đếm.
 
 > [!IMPORTANT]
-> Dự án vẫn ở giai đoạn beta và chưa khớp hoàn toàn với máy chủ gốc. Một số nhóm thành tích và tính năng bạn bè chưa có. Danh sách đầy đủ nằm trong changelog.
+> Dự án vẫn ở giai đoạn beta và chưa khớp hoàn toàn với máy chủ gốc. Một số nhóm thành tích và tính năng bạn bè chưa có.
 
-[Xem chi tiết cột mốc →](CHANGELOG.md)
+[Thay đổi từng bản](CHANGELOG.md) · [Bản phát hành, có tiếng Việt](https://github.com/Anhdatdz11/OverField-LH/releases) · [Sắp tới có gì](ROADMAP.md)
 
 ### Phản hồi Beta
 
@@ -304,11 +254,19 @@ cargo test --workspace --locked --offline -- --ignored --test-threads=1
 
 | Tài liệu | Nội dung |
 | :--- | :--- |
-| [Changelog](CHANGELOG.md) | Cột mốc beta hiện tại, thay đổi và các giới hạn đã biết |
+| [Changelog](CHANGELOG.md) | Thay đổi của từng bản và các giới hạn đã biết |
+| [Sắp tới](ROADMAP.md) | Tiến độ của Launcher 1.3.0 và Backend W7.0.0 |
 | [Nguồn hình ảnh](docs/readme-assets/ARTWORK.md) | Nguồn gốc và lưu ý sử dụng hình minh họa README |
 | [Nguồn gốc mã](NOTICE.md) | Luật chơi dựa vào đâu, và lời ghi công |
 
 ## Nguồn gốc và tài nguyên
+
+> [!NOTE]
+> Các phiên bản W5 trước đó có phần dính vấn đề về nguồn gốc. Ở giai đoạn đầu, phần backend do AI agent dựng chưa được kiểm tra kỹ, nên agent đã tự ý dùng tài liệu tham khảo ngoài phạm vi dự án. Những phần đó chưa làm trọn clean room và có nguy cơ vướng giấy phép của dự án khác. Sau khi chủ dự án kiểm tra lại và phát hiện, W6 đã triển khai lại chúng và chuyển sang hướng clean room.
+>
+> Dự án này theo định hướng Game Preservation (bảo tồn game), nên "clean room" ở đây cũng được hiểu theo hướng đó: bám theo game gốc nhất có thể, không dùng mã của dự án máy chủ khác và không học hỏi các dự án máy chủ khác.
+>
+> **Lưu ý:** "nhất có thể" là trong khả năng của chủ dự án, không phải lời bảo đảm khôi phục 100% trải nghiệm gốc theo nghĩa đen.
 
 OverField-LH là dự án bảo tồn độc lập. Repository không phân phối **tài nguyên runtime nguyên bản của game**, catalog đã biên dịch (`cn_nov25_compiled`), client binary (`GameAssembly.dll`, `global-metadata.dat`), YooAsset bundle hoặc cơ sở dữ liệu save người chơi. Người dùng cần tự cung cấp client và catalog đã được sở hữu hợp pháp.
 

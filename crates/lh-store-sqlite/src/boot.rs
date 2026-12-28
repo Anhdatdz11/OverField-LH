@@ -246,9 +246,9 @@ impl BootReader for SqliteStore {
                 }
             }
             Query::BossRush(season_id) => {
-                type BrBootRow = (i64, u32, i32, String, String);
-                let row: Option<BrBootRow> = sqlx::query_as(
-                    "SELECT best_total_score, total_rank_ratio, current_stage_index, stage_infos_json, used_characters_json
+                let row: Option<BossRushBootRow> = sqlx::query_as(
+                    "SELECT best_total_score, total_rank_ratio, current_stage_index, stage_infos_json, used_characters_json,
+                            COALESCE(json_extract(active_battle_json, '$.ends_at'), 0)
                      FROM player_boss_rush_state WHERE player_id = ? AND season_id = ?",
                 )
                 .bind(id)
@@ -477,11 +477,10 @@ pub(crate) fn known_doc_with(
     }
 }
 
-fn merge_boss_rush(
-    existing: Option<&str>,
-    season_id: u32,
-    br: &(i64, u32, i32, String, String),
-) -> Option<String> {
+/// Score, rank, stage, stages, used characters, end of the running challenge.
+type BossRushBootRow = (i64, u32, i32, String, String, i64);
+
+fn merge_boss_rush(existing: Option<&str>, season_id: u32, br: &BossRushBootRow) -> Option<String> {
     let mut doc = match known_doc_with(existing, &[("seasons", json!({}))]) {
         Ok(m) => m,
         Err(orig) => return orig,
@@ -549,7 +548,7 @@ fn merge_boss_rush(
                 "start_time": ts("start_time"),
                 "end_time": ts("end_time"),
                 "show_rank_time": ts("show_rank_time"),
-                "challenge_end_time": ts("challenge_end_time"),
+                "challenge_end_time": br.5,
                 "used_characters": used_chars,
             }
         }),

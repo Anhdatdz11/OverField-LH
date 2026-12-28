@@ -2235,7 +2235,7 @@ async fn batch3_character_equipment_fashion_dye_and_appearance_lf02() {
             .await;
         assert_eq!(dye_rsp.status, OK);
         assert_pack_balance(&client.pack_notice().await, 401, 60 - 5 * i64::from(step));
-        let expected_pity = if step == 10 { 0 } else { step };
+        let expected_pity = step % 6;
         assert_eq!(dye_rsp.total_guarantee_dye_num, expected_pity);
     }
 

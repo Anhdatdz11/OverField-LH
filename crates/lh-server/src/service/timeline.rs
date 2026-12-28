@@ -13,6 +13,7 @@ use lh_application::{
         item_ops::{BatchInventoryRepository, ITEM_ENERGY, ITEM_VITALITY, stack_detail},
         life_and_crafting::{build_life_skill_level_up_notice, settle_due_life_skills_tx},
         progression::{DailyTaskState, ProgressionRepository, ensure_daily_tasks_tx},
+        world_and_scene::{SceneReader, SceneRepository},
     },
     ports::{Clock, Repository, UnitOfWork},
 };
@@ -23,6 +24,9 @@ use lh_store_sqlite::SqliteStore;
 use lh_types::PlayerId;
 use tokio::net::TcpStream;
 use tokio_util::codec::Framed;
+
+/// The game day whose Boss Rush tickets were handed out.
+const BOSS_RUSH_TICKET_DAY: &str = "boss_rush_ticket_day";
 
 #[derive(Default)]
 pub(super) struct Schedule {
@@ -117,6 +121,8 @@ impl Clock for RequestTime {
 
 #[derive(Default)]
 pub(super) struct CatchUp {
+    /// The miracles in the world change places.
+    pub new_miracles: bool,
     pub items: Vec<pb::ItemDetail>,
     pub quests: Vec<u32>,
     pub daily_quests: Vec<pb::Quest>,
@@ -157,6 +163,10 @@ pub(super) async fn advance(
     {
         return Ok(CatchUp::default());
     }
+    let ticket_day = store
+        .archive_value(player, BOSS_RUSH_TICKET_DAY)
+        .await?
+        .and_then(|day| day.parse::<i64>().ok());
     let mut tx = store.begin().await?;
     let (previous, now) = tx
         .timeline_checkpoint(player, clock.host_ms, clock.inherit_saved_login)
@@ -238,7 +248,33 @@ pub(super) async fn advance(
     if changed {
         tx.save_energy_vitality(player, &state).await?;
     }
+    // `string_help` 1005: three tickets a day, set back at 5:00. The day is kept so that a new
+    // player has them on the first day too. Whoever holds more, as edited saves do, keeps them.
+    if let Some((ticket, per_day)) = catalog.boss_rush_daily_ticket()
+        && ticket_day.is_none_or(|day| day < today)
+    {
+        let missing = i64::from(per_day) - tx.stackable_balance(player, ticket).await?;
+        if missing > 0 {
+            let tag = catalog
+                .item_tag(ticket)
+                .and_then(|value| u32::try_from(value).ok())
+                .unwrap_or(0);
+            let balance = tx
+                .adjust_stackable(player, ticket, tag, missing)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("invalid ticket balance"))?;
+            changes.items.push(stack_detail(catalog, ticket, balance));
+        }
+        tx.set_archive(
+            player,
+            BOSS_RUSH_TICKET_DAY,
+            &today.to_string(),
+            clock.host_ms,
+        )
+        .await?;
+    }
     if day_changed {
+        changes.new_miracles = true;
         changes.quests = tx
             .reset_daily_quests(player, |id| {
                 catalog
@@ -262,9 +298,14 @@ pub(super) async fn advance(
             changes.daily_quests = seeded_quests;
         }
         tx.record_login_day_tx(player, today).await?;
+        let grown = lh_application::progress_engine::settle_world_progress_tx(
+            &mut tx, catalog, player, now,
+        )
+        .await?;
         let client_sec = clock.client_millis().div_euclid(1_000);
         changes.dessert_achieves =
             collect_activity_achieves_tx(&mut tx, catalog, player, client_sec, now).await?;
+        changes.dessert_achieves.extend(grown);
     }
     let completed_life_skills = settle_due_life_skills_tx(&mut tx, player, None, now).await?;
     changes.life_skill_up = build_life_skill_level_up_notice(&completed_life_skills);
@@ -460,6 +501,15 @@ pub(super) async fn notify(
             cmd::ACTIVITY_BATTLE_PASS_INFO_NOTICE,
             ok,
             &battle_pass,
+            false,
+        ));
+    }
+    if changes.new_miracles {
+        // The client drops its list and asks for the scene it stands in again.
+        frames.push(reply.message(
+            cmd::COLLECT_MOON_INFO_UPDATE_NOTICE,
+            ok,
+            &pb::CollectMoonInfoUpdateNotice { status: ok },
             false,
         ));
     }

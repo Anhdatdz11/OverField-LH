@@ -914,6 +914,8 @@ async fn session(
                         // A day change can already carry sign-in data. Reconnect
                         // publishes the full sign snapshot once below.
                         changes.sign = None;
+                        // The client asks for the moons itself when it enters the scene.
+                        changes.new_miracles = false;
                         let need_change = changes.activity_change.is_none();
                         let need_quest = changes.activity_quest.is_none();
                         let need_regular = changes.activity_regular.is_none();
@@ -1243,6 +1245,13 @@ async fn session(
                             time.unix_seconds(),
                         )
                         .await?;
+                        lh_application::handlers::combat_and_dungeon::send_season_rewards_tx(
+                            &mut tx,
+                            catalog,
+                            player,
+                            time.unix_seconds(),
+                        )
+                        .await?;
                         tx.commit().await?;
                     }
                     if !catalog.rows("BattlePass", "battle_pass").is_empty()
@@ -1386,6 +1395,14 @@ async fn session(
                                 );
                         }
                         Err(error) => tracing::warn!(%error, "food effects were not read"),
+                    }
+                    match store.potion_effects(player, time.unix_seconds()).await {
+                        Ok(effects) => data.player_buffs.extend(
+                            lh_application::handlers::life_and_crafting::potion_effects_wire(
+                                &time, &effects,
+                            ),
+                        ),
+                        Err(error) => tracing::warn!(%error, "potion effects were not read"),
                     }
                     let mut travel = store
                         .is_seeded_standard_profile(player)

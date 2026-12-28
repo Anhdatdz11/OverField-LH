@@ -119,6 +119,19 @@ pub trait LifeRepository:
         now: i64,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
 
+    /// Running effects of potions, kept apart from those of food.
+    fn load_potion_effects(
+        &mut self,
+        player: PlayerId,
+    ) -> impl Future<Output = Result<Vec<FoodEffect>, StoreError>> + Send;
+
+    fn save_potion_effects(
+        &mut self,
+        player: PlayerId,
+        effects: &[FoodEffect],
+        now: i64,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
     fn list_life_skills_tx(
         &mut self,
         player: PlayerId,
@@ -694,16 +707,47 @@ pub(crate) async fn eat_food_tx<R: LifeRepository>(
     Ok(ended.into_iter().chain([eaten]).collect())
 }
 
+/// Starts or lengthens the effect of a potion.
+pub(crate) async fn drink_potion_tx<R: LifeRepository>(
+    tx: &mut R,
+    player: PlayerId,
+    item_id: u32,
+    count: u32,
+    now: i64,
+) -> Result<Vec<FoodEffect>, StoreError> {
+    let mut running = tx.load_potion_effects(player).await?;
+    let drunk = lh_domain::potion::drink_potion(&mut running, item_id, count, now)
+        .ok_or(StoreError::MissingConfig)?;
+    tx.save_potion_effects(player, &running, now).await?;
+    Ok(vec![drunk])
+}
+
 /// Food effects as the client reads them, at login and after eating.
 pub fn food_effects_wire(
     clock: &dyn crate::ports::Clock,
+    effects: &[FoodEffect],
+) -> Vec<pb::PlayerBuff> {
+    effects_wire(clock, pb::player_buff::BuffSystemType::Life, effects)
+}
+
+/// Potion effects as the client reads them: `GlobalBuff` ids, `BuffSystemType_GLOBAL`.
+pub fn potion_effects_wire(
+    clock: &dyn crate::ports::Clock,
+    effects: &[FoodEffect],
+) -> Vec<pb::PlayerBuff> {
+    effects_wire(clock, pb::player_buff::BuffSystemType::Global, effects)
+}
+
+fn effects_wire(
+    clock: &dyn crate::ports::Clock,
+    system: pb::player_buff::BuffSystemType,
     effects: &[FoodEffect],
 ) -> Vec<pb::PlayerBuff> {
     if effects.is_empty() {
         return Vec::new();
     }
     vec![pb::PlayerBuff {
-        system_type: pb::player_buff::BuffSystemType::Life as i32,
+        system_type: system as i32,
         buff_lst: effects
             .iter()
             .map(|effect| pb::Buff {
@@ -907,14 +951,9 @@ where
                 item_id: tpl.output_item_id,
                 quantity: 1,
             });
+        } else if life_type == 1 {
+            events.push(ProgressEvent::CookingFailed);
         }
-        events.extend(
-            materials
-                .iter()
-                .chain(std::iter::once(&(tpl.stamina_id, tpl.stamina_count)))
-                .filter(|&&(item_id, quantity)| item_id != 0 && quantity > 0)
-                .map(|&(item_id, quantity)| ProgressEvent::ItemSpent { item_id, quantity }),
-        );
         let stored = tx.list_life_achieves_tx(ctx.player, life_type).await?;
         let achieves = project_life_achieves(ctx.catalog, life_type, &stored);
         let common = pb::LifeCommonResult {
@@ -1054,11 +1093,8 @@ where
             grant_items(&mut tx, ctx.catalog, ctx.player, &pairs).await?
         };
         let events = crate::handlers::item_ops::item_received_events(&grant);
-        let progress = if events.is_empty() {
-            Default::default()
-        } else {
-            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?
-        };
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;
         let rewarded_ids = tx
             .list_life_achieves_tx(ctx.player, lt)
             .await?
@@ -1128,7 +1164,7 @@ where
     let payload = req.encode_to_vec();
     let mut tx = ctx.store.begin().await?;
     let mut debits = InventoryDebits::default();
-    let res: Result<pb::LifeLeveUpRsp, ServiceError> = async {
+    let res: Result<(pb::LifeLeveUpRsp, _), ServiceError> = async {
         if let Some(rsp) = recorded(
             &mut tx,
             ctx.player,
@@ -1138,7 +1174,7 @@ where
         )
         .await?
         {
-            return Ok(rsp);
+            return Ok((rsp, Default::default()));
         }
         let mut prof = tx.load_life_profession(ctx.player, lt).await?;
         let (need_prof, cost_id, cost_cnt) = ctx
@@ -1158,13 +1194,17 @@ where
             status: OK,
             life_base_info: Some(life_base_to_pb(&prof)),
         };
-        record(&mut tx, ctx.player, ctx.request_key, rsp).await
+        let progress =
+            crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, Vec::new()).await?;
+        let rsp = record(&mut tx, ctx.player, ctx.request_key, rsp).await?;
+        Ok((rsp, progress))
     }
     .await;
     match finish(tx, res).await {
-        Ok(rsp) => {
+        Ok((rsp, progress)) => {
             let mut out = reply_bytes(cmd::LIFE_LEVE_UP_RSP, OK, rsp.encode_to_vec());
             debits.push_notice(&mut out, ctx.catalog);
+            crate::progress_engine::publish(&mut out, progress);
             Ok(out)
         }
         Err(err) => {
@@ -1803,14 +1843,10 @@ where
             .await?;
         let stored = tx.list_life_achieves_tx(ctx.player, 2).await?;
         let achieves = project_life_achieves(ctx.catalog, 2, &stored);
-        let mut events = vec![ProgressEvent::FishCaught {
+        let events = vec![ProgressEvent::FishCaught {
             item_id: cast.fish_id,
             quantity: cast.fish_count,
         }];
-        events.extend(
-            cast.energy
-                .map(|(item_id, quantity)| ProgressEvent::ItemSpent { item_id, quantity }),
-        );
         let progress =
             crate::progress_engine::consume(&mut tx, ctx, &cast.request_key, events).await?;
         tx.save_action_receipt(ctx.player, &cast.request_key, cast.rsp.encode_to_vec())

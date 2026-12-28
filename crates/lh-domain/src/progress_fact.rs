@@ -142,7 +142,6 @@ pub enum ProgressEvent {
     },
     OutfitWorn,
     FurniturePlaced,
-    FurnitureHanded,
     FriendAdded,
     CollectiblePickedUp {
         scene_id: u32,
@@ -162,6 +161,9 @@ pub enum ProgressEvent {
         team: Vec<u32>,
     },
     CharacterBroke,
+    /// A character fell in a fight.
+    CharacterDied,
+    CookingFailed,
     SkillUpgraded {
         ultimate: bool,
     },
@@ -191,4 +193,15 @@ pub enum ProgressEvent {
         currency_id: u32,
     },
     ChannelSwitched,
+}
+
+/// `EAchieveCondition` that counts how much of an item was spent: `UseVitality` (80), `UseEnergy`
+/// (81) and `UseGoldNum` (85) of client 1.1.12.
+pub const fn spending_condition(item_id: u32) -> Option<u32> {
+    match item_id {
+        10 => Some(80),
+        11 => Some(81),
+        101 => Some(85),
+        _ => None,
+    }
 }

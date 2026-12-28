@@ -9,7 +9,7 @@ use crate::handlers::{
 use crate::ports::{CommandContext, HandlerOutput, NoticeSink, UnitOfWork};
 use lh_domain::{
     economy::{cn_day_number, cn_week_number},
-    progress_fact::{ProgressEvent, ProgressFact},
+    progress_fact::{ProgressEvent, ProgressFact, spending_condition},
     progression::{QUEST_STATUS_COMPLETED, QUEST_STATUS_FINISH, QUEST_STATUS_IN_PROGRESS},
 };
 use lh_proto::{commands as cmd, pb};
@@ -176,14 +176,15 @@ fn character_targets(catalog: &Catalog, growth: CharacterGrowth) -> Vec<(u32, u6
     .collect()
 }
 
-/// Brings stored progress up to what the save shows: world finds and character growth from before
-/// they were counted, and the star tree counts an imported save got from the original server.
+/// Brings stored progress up to what the save shows: world finds, explored worlds and character
+/// growth from before they were counted, the days the player logged in, and the star tree counts an
+/// imported save got from the original server. Returns the achievements of the page that grew.
 pub async fn settle_world_progress_tx(
     tx: &mut impl ProgressionRepository,
     catalog: &Catalog,
     player: PlayerId,
     now_secs: i64,
-) -> Result<(), StoreError> {
+) -> Result<Vec<pb::Achieve>, StoreError> {
     let mut targets = tx.imported_star_tree_counts(player).await?;
     targets.retain(|&id, _| catalog.moonstone_achieve_exists(id));
     let finds = world_finds(tx, catalog, player).await?;
@@ -196,7 +197,23 @@ pub async fn settle_world_progress_tx(
     for growth in tx.character_growth(player).await? {
         targets.extend(character_targets(catalog, growth));
     }
+    targets.extend(explored_targets(tx, catalog, player).await?);
+    let days = tx.login_days(player, 0, i64::MAX).await?;
+    targets.extend(
+        catalog
+            .progress_rules_of_kind(82)
+            .filter(|rule| rule.function == PAGE_ACHIEVE)
+            .map(|rule| (rule.id, days)),
+    );
+    let mut grown = Vec::new();
     for (achieve_id, target) in targets {
+        let function = catalog
+            .achieve_row(achieve_id)
+            .map(|row| &row["new_function_of_achievement"]);
+        if function.is_some_and(|function| *function == PASS_QUEST) {
+            raise_pass_quest(tx, catalog, player, achieve_id, target, now_secs, now_secs).await?;
+            continue;
+        }
         let goal = u64::from(catalog.achieve_count_param(achieve_id));
         let target = target.min(goal);
         let mut row = tx
@@ -219,8 +236,14 @@ pub async fn settle_world_progress_tx(
             grant_achieve_head(tx, catalog, player, achieve_id).await?;
         }
         tx.upsert_achieve(player, &row).await?;
+        if function.is_some_and(|function| *function == PAGE_ACHIEVE) {
+            grown.push(pb::Achieve {
+                achieve_id,
+                count: row.count,
+            });
+        }
     }
-    Ok(())
+    Ok(grown)
 }
 
 /// Portraits that come with an achievement. The client asks for the list by itself. In the owner's
@@ -233,6 +256,60 @@ async fn grant_achieve_head(
 ) -> Result<(), StoreError> {
     if let Some(head) = catalog.head_for_achieve(achieve_id) {
         tx.grant_head(player, head).await?;
+    }
+    Ok(())
+}
+
+/// `Achieve.new_function_of_achievement` of a quest that only the Battle Pass counts.
+const PASS_QUEST: u32 = 19;
+/// The same for an achievement of the achievement page.
+const PAGE_ACHIEVE: u32 = 23;
+
+/// How far the player explored each world, for the conditions that ask for it (`SceneExplore`,
+/// 113, in hundredths of a percent).
+async fn explored_targets(
+    tx: &mut impl ProgressionRepository,
+    catalog: &Catalog,
+    player: PlayerId,
+) -> Result<BTreeMap<u32, u64>, StoreError> {
+    let mut reached = BTreeMap::new();
+    for (scene, total) in catalog.scene_progress_totals() {
+        let mut rules = catalog.progress_rules(113, Some(scene)).peekable();
+        if rules.peek().is_none() {
+            continue;
+        }
+        let found = tx
+            .count_onboarding_effects_with_prefix(player, 2, &format!("exp:{scene}:"))
+            .await?;
+        let degree = u64::from(found.min(total))
+            .saturating_mul(10_000)
+            .checked_div(u64::from(total))
+            .unwrap_or(0);
+        if degree > 0 {
+            reached.extend(rules.map(|rule| (rule.id, degree.min(rule.goal))));
+        }
+    }
+    Ok(reached)
+}
+
+/// Lifts a Battle Pass quest that follows a state to that state.
+async fn raise_pass_quest(
+    tx: &mut impl ProgressionRepository,
+    catalog: &Catalog,
+    player: PlayerId,
+    id: u32,
+    reached: u64,
+    client_secs: i64,
+    now_secs: i64,
+) -> Result<(), StoreError> {
+    if let Some(active) = resolve_active_battle_pass_tx(tx, catalog, player, client_secs).await?
+        && let Some((scope, _)) = pass_scope_for_active(catalog, &active, id, now_secs)
+    {
+        let counted = tx.bp_progress(player, scope, id).await?;
+        if reached > counted {
+            tx.add_bp_progress(player, scope, id, reached - counted)
+                .await?;
+        }
     }
     Ok(())
 }
@@ -609,6 +686,7 @@ pub struct Delta {
     pub grant: GrantOutcome,
     pub achieves: Vec<pb::Achieve>,
     pub finished_achieves: Vec<pb::FinishAchieveInfo>,
+    pub wish_fragments: Vec<pb::MoonQuestGamePlayRewardNotice>,
 }
 
 pub(crate) fn publish_achieves(
@@ -661,7 +739,74 @@ pub fn publish(out: &mut HandlerOutput, delta: Delta) {
             .encode_to_vec(),
         );
     }
+    publish_wish_fragments(out, delta.wish_fragments);
     publish_achieves(out, delta.achieves, delta.finished_achieves);
+}
+
+pub(crate) fn publish_wish_fragments(
+    out: &mut HandlerOutput,
+    notices: Vec<pb::MoonQuestGamePlayRewardNotice>,
+) {
+    for notice in notices {
+        out.push_notice(
+            cmd::MOON_QUEST_GAME_PLAY_REWARD_NOTICE,
+            notice.encode_to_vec(),
+        );
+    }
+}
+
+/// `Achieve.new_function_of_achievement` of something that can bring wish fragments.
+const WISH_FRAGMENT_TASK: u32 = 32;
+/// How many fragments one of them brings, once a day each. The game's data has the 23 tasks and their
+/// texts but neither an amount nor a limit, so both are the project owner's
+/// choice. The daily tasks that ask for 300 and 600 (521003, 520003) take 6 and 12 of them.
+const WISH_FRAGMENTS: u32 = 50;
+
+/// Counts a task for today and pays its fragments when it is done for the first time that day.
+async fn count_wish_fragments(
+    tx: &mut impl ProgressionRepository,
+    catalog: &Catalog,
+    player: PlayerId,
+    id: u32,
+    increment: u64,
+    today: i64,
+) -> Result<Option<(GrantOutcome, pb::MoonQuestGamePlayRewardNotice)>, ServiceError> {
+    let is_new_account = tx
+        .load_onboarding(player)
+        .await?
+        .is_some_and(|row| row.origin == crate::onboarding::ORIGIN_NEW_DAY0);
+    if !crate::newcomer::daily_tasks_open_tx(tx, catalog, player, is_new_account).await? {
+        return Ok(None);
+    }
+    let scope = daily_regular_scope(today);
+    let goal = u64::from(catalog.achieve_count_param(id));
+    let before = tx.bp_progress(player, scope, id).await?;
+    if before >= goal {
+        return Ok(None);
+    }
+    tx.add_bp_progress(player, scope, id, increment).await?;
+    if before.saturating_add(increment) < goal {
+        return Ok(None);
+    }
+    let fragments = [(crate::handlers::item_ops::ITEM_DAILY_POINT, WISH_FRAGMENTS)];
+    let grant = grant_items(tx, catalog, player, &fragments).await?;
+    let notice = pb::MoonQuestGamePlayRewardNotice {
+        status: 1,
+        id: wish_fragment_text(id),
+        rewards: grant.details.clone(),
+    };
+    Ok(Some((grant, notice)))
+}
+
+/// The client shows the text `MoonQuest_Tips` + id: 1000 for the beacon and 1101 to 1122 for the
+/// others, in the order of the tasks 20010001 to 20010023. The game's own row for 1116, processing
+/// furniture, has a text but no key, so the client cannot find it; making furniture stands in.
+fn wish_fragment_text(task: u32) -> u32 {
+    match task.saturating_sub(20_010_000) {
+        0 | 1 => 1_000,
+        17 => 1_113,
+        at => 1_099 + at,
+    }
 }
 
 fn signals(event: &ProgressEvent, catalog: &Catalog) -> Vec<(u32, Option<u32>, u64)> {
@@ -680,13 +825,7 @@ fn signals(event: &ProgressEvent, catalog: &Catalog) -> Vec<(u32, Option<u32>, u
                 (3, Some(*scene_id), u64::from(*count)),
             ]
         }
-        FloorDropPickedUp { count } => {
-            vec![
-                (72, None, u64::from(*count)),
-                (76, None, u64::from(*count)),
-                (83, None, u64::from(*count)),
-            ]
-        }
+        FloorDropPickedUp { count } => vec![(83, None, u64::from(*count))],
         EquipDisassembled {
             weapon_count,
             armor_count,
@@ -704,7 +843,8 @@ fn signals(event: &ProgressEvent, catalog: &Catalog) -> Vec<(u32, Option<u32>, u
         InteractItemUsed { quantity, .. } => vec![(165, None, u64::from(*quantity))],
         OutfitWorn => vec![any(127)],
         FurniturePlaced => vec![any(129)],
-        FurnitureHanded => vec![any(50)],
+        CharacterDied => vec![any(131)],
+        CookingFailed => vec![any(23)],
         FriendAdded => vec![any(177)],
         MissionFinished {
             battle_id,
@@ -831,6 +971,11 @@ fn signals(event: &ProgressEvent, catalog: &Catalog) -> Vec<(u32, Option<u32>, u
             if let Some(&in_world) = [107, 110, 109, 108, 111].get(*tool as usize) {
                 result.push(one(in_world, *scene_id));
             }
+            // `CatchTheSea` (76): the quest texts call the work with tool `EGatherType.Pick` "赶海" on
+            // the beach (15001131), and the client lists both as one `EGatherType`.
+            if kind == 66 {
+                result.push(any(76));
+            }
             for &(item, n) in items {
                 result.push((kind + 6, Some(item), u64::from(n)));
                 result.push((2, Some(item), u64::from(n)));
@@ -859,13 +1004,10 @@ fn signals(event: &ProgressEvent, catalog: &Catalog) -> Vec<(u32, Option<u32>, u
             result
         }
         ItemSpent { item_id, quantity } => {
-            let k = match item_id {
-                10 => 80,
-                11 => 81,
-                101 => 85,
-                _ => return Vec::new(),
+            let Some(kind) = spending_condition(*item_id) else {
+                return Vec::new();
             };
-            vec![(k, None, u64::from(*quantity))]
+            vec![(kind, None, u64::from(*quantity))]
         }
         ActionPerformed { action_id, emotion } => {
             if *emotion {
@@ -884,7 +1026,9 @@ fn signals(event: &ProgressEvent, catalog: &Catalog) -> Vec<(u32, Option<u32>, u
             (2, Some(*item_id), u64::from(*quantity)),
             (44, Some(*item_id), u64::from(*quantity)),
         ],
-        SideQuestClaimed { scene_id, .. } => vec![one(104, *scene_id), any(162)],
+        SideQuestClaimed { scene_id, .. } => {
+            vec![one(104, *scene_id), any(162), any(182)]
+        }
         QuestClaimed { quest_id } => {
             let mut result = vec![one(136, *quest_id)];
             match catalog
@@ -892,6 +1036,9 @@ fn signals(event: &ProgressEvent, catalog: &Catalog) -> Vec<(u32, Option<u32>, u
                 .and_then(|q| q["new_type"].as_u64())
             {
                 Some(4) => result.push(any(84)),
+                // `FinishWishQuest`. The client announces a finished daily task as a wish task:
+                // `RandomEventQuest_Tips`, "【祈愿任务】{0} 已完成".
+                Some(7) => result.push(any(179)),
                 // `DelegateQuest`, shown to the player as a commission (`委托`).
                 Some(8) => result.push(any(154)),
                 _ => {}
@@ -964,6 +1111,7 @@ pub fn producer_supported(kind: u32) -> bool {
         1..=7
             | 11..=20
             | 22
+            | 23
             | 26
             | 28
             | 34..=51
@@ -972,13 +1120,15 @@ pub fn producer_supported(kind: u32) -> bool {
             | 79..=111
             | 113
             | 115..=120
-            | 122..=130
+            | 122..=131
             | 134..=136
             | 138..=151
             | 153..=162
             | 164..=168
             | 176
             | 177
+            | 179
+            | 182
     )
 }
 
@@ -1011,6 +1161,7 @@ fn follow_up(catalog: &Catalog, id: u32) -> Vec<ProgressEvent> {
     events
 }
 
+/// Counts what a request did and what its transaction spent. Call it after the last price is paid.
 pub async fn consume<S: UnitOfWork>(
     tx: &mut impl ProgressionRepository,
     ctx: &CommandContext<'_, S>,
@@ -1042,19 +1193,30 @@ async fn apply_facts<S: UnitOfWork>(
     ctx: &CommandContext<'_, S>,
     facts: Vec<ProgressFact>,
 ) -> Result<Delta, ServiceError> {
-    let Some(first) = facts.first() else {
-        return Ok(Delta::default());
-    };
-    if facts
-        .iter()
-        .any(|fact| fact.player != ctx.player || fact.action != first.action)
-    {
-        return Err(StoreError::InvalidSceneRequest.into());
+    let mut current = Vec::new();
+    if let Some(first) = facts.first() {
+        if facts
+            .iter()
+            .any(|fact| fact.player != ctx.player || fact.action != first.action)
+        {
+            return Err(StoreError::InvalidSceneRequest.into());
+        }
+        if tx.mark_progress_action(ctx.player, &first.action).await? {
+            current.extend(facts.into_iter().map(|f| f.event));
+        }
     }
-    if !tx.mark_progress_action(ctx.player, &first.action).await? {
+    // What this transaction really paid. A replayed request pays nothing, so it needs no marker.
+    current.extend(
+        tx.take_spent(ctx.player)
+            .into_iter()
+            .map(|(item_id, amount)| ProgressEvent::ItemSpent {
+                item_id,
+                quantity: u32::try_from(amount).unwrap_or(u32::MAX),
+            }),
+    );
+    if current.is_empty() {
         return Ok(Delta::default());
     }
-    let mut current: Vec<_> = facts.into_iter().map(|f| f.event).collect();
     let mut accumulated = Delta::default();
     let mut changed_achieves = BTreeMap::<u32, u64>::new();
     let mut finished_achieves = BTreeMap::<u32, i64>::new();
@@ -1083,6 +1245,21 @@ async fn apply_facts<S: UnitOfWork>(
         for event in std::mem::take(&mut current) {
             if let ProgressEvent::DungeonCleared { dungeon_id, .. } = &event {
                 touched_dungeons.insert(*dungeon_id);
+            }
+            if let ProgressEvent::DungeonCleared {
+                abyss_season_id: Some(_),
+                stars,
+                ..
+            } = &event
+            {
+                // Pass quest 80200303 asks for one star and reads "通关任意深渊关卡", clear any abyss
+                // stage. The abyss page counts its own star goals (function 16) by itself.
+                for rule in ctx.catalog.progress_rules_of_kind(58) {
+                    if rule.function == PASS_QUEST {
+                        let slot = state_targets.entry(rule.id).or_default();
+                        *slot = (*slot).max(u64::from(*stars).clamp(1, rule.goal));
+                    }
+                }
             }
             if let ProgressEvent::CharacterGrowthUpdated { character_id } = &event {
                 let grown = tx
@@ -1157,41 +1334,7 @@ async fn apply_facts<S: UnitOfWork>(
                 let key = format!("exp:{scene_id}:{point_key}");
                 tx.claim_onboarding_effect(ctx.player, 2, &key, "{}")
                     .await?;
-                let totals: BTreeMap<u32, u32> =
-                    ctx.catalog.scene_progress_totals().into_iter().collect();
-                if !totals.is_empty() {
-                    let mut degrees = BTreeMap::<u32, u64>::new();
-                    for rule in ctx.catalog.progress_rules_of_kind(113) {
-                        let Some(&scene) = rule.parameters.first() else {
-                            continue;
-                        };
-                        let Some(&total) = totals.get(&scene) else {
-                            continue;
-                        };
-                        let deg = if let Some(&known) = degrees.get(&scene) {
-                            known
-                        } else {
-                            let found = tx
-                                .count_onboarding_effects_with_prefix(
-                                    ctx.player,
-                                    2,
-                                    &format!("exp:{scene}:"),
-                                )
-                                .await?;
-                            let deg = u64::from(found.min(total))
-                                .saturating_mul(10_000)
-                                .checked_div(u64::from(total))
-                                .unwrap_or(0);
-                            degrees.insert(scene, deg);
-                            deg
-                        };
-                        let target_val = deg.min(rule.goal);
-                        if target_val > 0 {
-                            let slot = state_targets.entry(rule.id).or_default();
-                            *slot = (*slot).max(target_val);
-                        }
-                    }
-                }
+                state_targets.extend(explored_targets(tx, ctx.catalog, ctx.player).await?);
                 continue;
             }
             if let ProgressEvent::Talked { id } = &event {
@@ -1249,13 +1392,23 @@ async fn apply_facts<S: UnitOfWork>(
             let Some(cfg) = ctx.catalog.achieve_row(id) else {
                 continue;
             };
-            if cfg["new_function_of_achievement"] == 19 {
+            if cfg["new_function_of_achievement"] == PASS_QUEST {
                 if let Some(active) =
                     resolve_active_battle_pass_tx(tx, ctx.catalog, ctx.player, client_sec).await?
                     && let Some((scope, _)) =
                         pass_scope_for_active(ctx.catalog, &active, id, ctx.clock.unix_seconds())
                 {
                     tx.add_bp_progress(ctx.player, scope, id, increment).await?;
+                }
+                continue;
+            }
+            if cfg["new_function_of_achievement"] == WISH_FRAGMENT_TASK {
+                if let Some((grant, notice)) =
+                    count_wish_fragments(tx, ctx.catalog, ctx.player, id, increment, today).await?
+                {
+                    current.extend(crate::handlers::item_ops::item_received_events(&grant));
+                    accumulated.grant.merge(grant);
+                    accumulated.wish_fragments.push(notice);
                 }
                 continue;
             }
@@ -1358,7 +1511,17 @@ async fn apply_facts<S: UnitOfWork>(
             let Some(cfg) = ctx.catalog.achieve_row(id) else {
                 continue;
             };
-            if cfg["new_function_of_achievement"] == 19 {
+            if cfg["new_function_of_achievement"] == PASS_QUEST {
+                raise_pass_quest(
+                    tx,
+                    ctx.catalog,
+                    ctx.player,
+                    id,
+                    target_val,
+                    client_sec,
+                    now_secs,
+                )
+                .await?;
                 continue;
             }
             let goal = ctx.catalog.achieve_count_param(id);
