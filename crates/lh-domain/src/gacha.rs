@@ -89,6 +89,12 @@ pub fn draw_step(input: GachaDrawInput) -> GachaDrawOutcome {
 
 /// Evaluates one draw step where Limited/Poster/NoviceSelector hard pity (`cur_ssr_pity + 1 >= ssr_cap`)
 /// guarantees the featured UP target when `hard_pity_guarantees_featured` is enabled.
+///
+/// The rules those banners print in the game (`String_Simplified.string_gacha`) say that each SSR
+/// has a 50% chance of being the featured one, that the featured one is certain within 70 draws,
+/// and that the count goes back to zero when the featured one is drawn. So another SSR keeps the
+/// count running. The rules promise nothing about the SSR after it, so no new guarantee is given;
+/// one a save still holds from before W6.2.1 is honoured once.
 pub fn draw_step_with_hard_up(
     input: GachaDrawInput,
     hard_pity_guarantees_featured: bool,
@@ -103,9 +109,13 @@ pub fn draw_step_with_hard_up(
             || input.featured_roll_bps < LocalRules::FEATURED_BPS_V1;
         return GachaDrawOutcome {
             tier: GachaTier::Ssr,
-            next_ssr_pity: 0,
+            next_ssr_pity: if hard_pity_guarantees_featured && !won_featured {
+                input.cur_ssr_pity.saturating_add(1)
+            } else {
+                0
+            },
             next_sr_pity: 0,
-            next_big_guarantee: !won_featured,
+            next_big_guarantee: false,
             won_featured,
         };
     }
@@ -183,9 +193,9 @@ mod tests {
         assert_eq!(draw_70.tier, GachaTier::Ssr);
         assert_eq!(draw_70.next_ssr_pity, 0);
         assert!(!draw_70.won_featured);
-        assert!(draw_70.next_big_guarantee);
+        assert!(!draw_70.next_big_guarantee);
 
-        // With big guarantee active, next SSR wins featured unconditionally
+        // With a guarantee kept from an older save, next SSR wins featured unconditionally
         let draw_guaranteed = draw_step(GachaDrawInput {
             cur_ssr_pity: 69,
             cur_sr_pity: 0,
@@ -215,6 +225,53 @@ mod tests {
         assert_eq!(sr.tier, GachaTier::Sr);
         assert_eq!(sr.next_sr_pity, 0);
         assert_eq!(sr.next_ssr_pity, 6);
+    }
+
+    /// What a limited banner prints in the game: at most 70 draws to the limited item, however many
+    /// other SSRs come before it, and only the limited item starts the count again.
+    #[test]
+    fn a_lost_half_keeps_the_count_of_a_limited_banner() {
+        let draw = |count, kept_guarantee, roll_bps, featured_roll_bps| {
+            draw_step_with_hard_up(
+                GachaDrawInput {
+                    cur_ssr_pity: count,
+                    cur_sr_pity: 0,
+                    big_guarantee_active: kept_guarantee,
+                    ssr_cap: 70,
+                    sr_cap: 10,
+                    roll_bps,
+                    ssr_bps: 100,
+                    sr_bps: 600,
+                    featured_roll_bps,
+                },
+                true,
+            )
+        };
+        // The worst luck there is: every draw before the last is another SSR.
+        let mut count = 0;
+        for drawn in 1..70 {
+            let out = draw(count, false, 0, 9_999);
+            assert_eq!((out.tier, out.won_featured), (GachaTier::Ssr, false));
+            assert_eq!((out.next_ssr_pity, out.next_big_guarantee), (drawn, false));
+            count = out.next_ssr_pity;
+        }
+        let last = draw(count, false, 9_999, 9_999);
+        assert_eq!((last.tier, last.won_featured), (GachaTier::Ssr, true));
+        assert_eq!(last.next_ssr_pity, 0);
+
+        // The SSR after a lost one is an even chance again.
+        assert!(draw(11, false, 0, 4_999).won_featured);
+        assert!(!draw(11, false, 0, 5_000).won_featured);
+
+        // A guarantee from an older save waits for the next SSR, and is used up by it.
+        let waiting = draw(3, true, 9_999, 9_999);
+        assert_eq!(
+            (waiting.next_ssr_pity, waiting.next_big_guarantee),
+            (4, true)
+        );
+        let used = draw(4, true, 0, 9_999);
+        assert!(used.won_featured);
+        assert_eq!((used.next_ssr_pity, used.next_big_guarantee), (0, false));
     }
 
     #[test]

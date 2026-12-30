@@ -689,6 +689,14 @@ fn is_stub_character(catalog: &Catalog, id: u32) -> bool {
             .is_some_and(Vec::is_empty)
 }
 
+/// The limited item a banner is about, when the tables name one.
+fn featured_item(catalog: &Catalog, banner: &GachaBannerTemplate) -> Option<u32> {
+    banner.featured_item_id.or_else(|| {
+        let pool = catalog.gacha_reward_pool_items(banner.big_guarantee_pool_id);
+        (matches!(banner.ui_gacha_type, 3 | 4) && pool.len() == 1).then(|| pool[0])
+    })
+}
+
 #[expect(clippy::too_many_arguments)]
 fn pick_draw_item(
     catalog: &Catalog,
@@ -701,10 +709,7 @@ fn pick_draw_item(
     secondary_ssr: bool,
 ) -> Result<u32, StoreError> {
     let guarantee_pool = catalog.gacha_reward_pool_items(banner.big_guarantee_pool_id);
-    let featured = banner.featured_item_id.or_else(|| {
-        (matches!(banner.ui_gacha_type, 3 | 4) && guarantee_pool.len() == 1)
-            .then(|| guarantee_pool[0])
-    });
+    let featured = featured_item(catalog, banner);
     if tier == GachaTier::Ssr && won_featured {
         if let Some(featured) = featured {
             return Ok(featured);
@@ -1296,6 +1301,13 @@ where
                     primary_tag,
                     LocalRules::ALT_SR_TAG_ROLL_V1.contains(&roll_bps),
                 )?;
+                // The other half of the draw can still land on the limited item, for one the player
+                // chose or a pool that holds nothing else. Drawing it is what ends the count.
+                let limited = featured_item(ctx.catalog, &effective_banner)
+                    .or_else(|| (state.optional_up_item != 0).then_some(state.optional_up_item));
+                if step_out.tier == GachaTier::Ssr && limited.is_none_or(|id| id == item_id) {
+                    pity.pity_count = 0;
+                }
                 if state.optional_up_item != 0 && step_out.tier == GachaTier::Ssr {
                     if item_id == state.optional_up_item {
                         state.optional_value = 0;

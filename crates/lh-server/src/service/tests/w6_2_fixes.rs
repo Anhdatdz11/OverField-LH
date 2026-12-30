@@ -8,6 +8,7 @@ use lh_application::{
     handlers::{
         combat_and_dungeon::{CombatAndDungeon, CombatDungeonRepository, FlagBattleRow},
         exploration::{Exploration, ExplorationRepository, PendingChestItem, TreasureBoxRow},
+        gacha::{Gacha, GachaRepository},
         item_ops::{BatchInventoryRepository, ITEM_GAME_COIN},
         progression::ProgressionRepository,
     },
@@ -542,4 +543,65 @@ fn every_reward_named_by_the_data_can_be_paid() {
             }
         }
     }
+}
+
+/// Draws on the limited banner that is open on the test's date until both kinds of SSR have come,
+/// and follows the count the way the banner's rules in the game describe it.
+#[tokio::test]
+#[ignore = "requires pinned CN catalog"]
+async fn only_the_limited_character_starts_the_count_again() {
+    const BANNER: u32 = 203_017;
+    const LIMITED: u32 = 302_003;
+    const TICKET: u32 = 110;
+    const KEY: u32 = lh_domain::gacha::PITY_KEY_LIMITED_CHAR;
+
+    let rig = new_rig().await;
+    set_balance(&rig.store, TICKET, 100_000).await;
+    let (mut lost, mut won, mut longest, mut count) = (0, 0, 0_u32, 0_u32);
+    for round in 0..500 {
+        let out = rig
+            .run(
+                Gacha,
+                1,
+                cmd::GACHA_REQ,
+                &format!("limited-{round}"),
+                &pb::GachaReq {
+                    gacha_id: BANNER,
+                    is_single: false,
+                },
+            )
+            .await;
+        assert_eq!(out.reply.status, OK, "round {round}");
+        let mut tx = rig.store.begin().await.unwrap();
+        let records = tx.list_gacha_records_all(PLAYER).await.unwrap();
+        let pity = tx.load_gacha_pity(PLAYER, KEY).await.unwrap().unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(records.len(), (round + 1) * 10);
+
+        let limited_now = records.iter().filter(|r| r.item_id == LIMITED).count();
+        let others_now = records
+            .iter()
+            .filter(|r| {
+                r.item_id != LIMITED
+                    && rig.catalog.0.character_row(r.item_id).is_some()
+                    && rig.catalog.0.item_quality(r.item_id) == Some(4)
+            })
+            .count();
+        if limited_now == won {
+            count += 10;
+            assert_eq!(pity.pity_count, count, "round {round}");
+        } else {
+            assert!(pity.pity_count < 10, "round {round}");
+            count = pity.pity_count;
+        }
+        longest = longest.max(count);
+        assert!(!pity.big_guarantee_active);
+        lost = others_now;
+        won = limited_now;
+        if lost > 0 && won > 0 {
+            break;
+        }
+    }
+    assert!(lost > 0 && won > 0, "lost {lost}, won {won}");
+    assert!(longest < 70);
 }

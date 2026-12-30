@@ -4,6 +4,17 @@ All notable changes to OverField-LH-Core are documented in this file.
 
 Versions follow `W<generation>.<update>.<patch>`: the first number changes when the core is renewed, `W6.x.0` is a large update or fix, `W6.x.y` is a hotfix or small patch for it. The leading `W` is required, because the Launcher compares it when it decides which version is newer.
 
+## [W6.2.1] - 2026-12-31
+
+### Fixed
+- **Limited banners** (characters, photos and the newcomer's choice) count their guarantee the way their rules in the game say. Only the limited one starts the count again. An SSR that is not the limited one used to start it again too, so the limited one could take up to 139 draws; now it always comes within 70.
+
+### Changed
+- **After an SSR that is not the limited one**, the next SSR is an even chance again. It used to be the limited one for certain, which the rules in the game do not say. If your save already holds such a certain draw, you keep it until it is used.
+
+### Known limitations
+- Draws already made are not counted again. If an SSR started your count again before this version, it goes on from where it is now.
+
 ## [W6.2.0] - 2026-12-30
 
 The stable version of `W6.2.0-preview`. It has everything listed there, and these changes.

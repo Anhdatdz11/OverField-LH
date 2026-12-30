@@ -79,7 +79,7 @@ fn w3_5_gacha_six_mechanisms_and_5050_up_unit() {
         GachaMechanism::NoviceSelector
     );
 
-    // 50/50 lost on natural SSR sets big_guarantee_active; next SSR (or 70 hard pity) guarantees UP.
+    // A lost 50/50 keeps the count and promises nothing; only the featured one resets it.
     let lost = draw_step_with_hard_up(
         GachaDrawInput {
             cur_ssr_pity: 10,
@@ -95,7 +95,8 @@ fn w3_5_gacha_six_mechanisms_and_5050_up_unit() {
         true,
     );
     assert!(!lost.won_featured);
-    assert!(lost.next_big_guarantee);
+    assert_eq!(lost.next_ssr_pity, 11);
+    assert!(!lost.next_big_guarantee);
 
     let hard_up = draw_step_with_hard_up(
         GachaDrawInput {
@@ -112,6 +113,7 @@ fn w3_5_gacha_six_mechanisms_and_5050_up_unit() {
         true,
     );
     assert!(hard_up.won_featured);
+    assert_eq!(hard_up.next_ssr_pity, 0);
     assert!(!hard_up.next_big_guarantee);
 
     let guaranteed = draw_step_with_hard_up(
@@ -129,6 +131,7 @@ fn w3_5_gacha_six_mechanisms_and_5050_up_unit() {
         true,
     );
     assert!(guaranteed.won_featured);
+    assert_eq!(guaranteed.next_ssr_pity, 0);
     assert!(!guaranteed.next_big_guarantee);
 }
 
