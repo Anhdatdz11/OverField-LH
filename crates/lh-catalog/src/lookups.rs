@@ -654,11 +654,31 @@ impl Catalog {
         self.item_row(id).is_some()
     }
 
+    /// Where a reward id of the data leads.
+    ///
+    /// The client (`IExcelSystem.Reward.GetRewardPool`) looks an id up in `world_level_pool` first
+    /// and takes the entry of the player's world level, or the one without a level. Only scenic
+    /// spots name an id that exists there alone. Nothing in the data names one of the pools with
+    /// an entry for each world level, so the entry without a level is enough here.
     pub fn reward_reference(&self, id: u32) -> RewardPoolRef {
-        if self.row("Reward", "reward_pool", id).is_some() {
-            RewardPoolRef::Group(id)
+        let known = |id| self.row("Reward", "reward_pool", id).is_some();
+        if known(id) {
+            return RewardPoolRef::Group(id);
+        }
+        if self.row("Reward", "reward_item_pool", id).is_some() {
+            return RewardPoolRef::Items(id);
+        }
+        let target = self
+            .row("Reward", "world_level_pool", id)
+            .into_iter()
+            .flat_map(|row| array_field(row, "world_level_pool_group"))
+            .find(|entry| u32_field(entry, "world_level").unwrap_or(0) == 0)
+            .and_then(|entry| u32_field(entry, "pool_i_d"))
+            .unwrap_or(id);
+        if known(target) {
+            RewardPoolRef::Group(target)
         } else {
-            RewardPoolRef::Items(id)
+            RewardPoolRef::Items(target)
         }
     }
 

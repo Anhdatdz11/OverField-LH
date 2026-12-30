@@ -1084,14 +1084,12 @@ where
             return Err(DomainError::AlreadyClaimed.into());
         }
         let (player_lv, _) = tx.player_level_and_exp(ctx.player).await?;
-        let pairs = resolve_reward(&mut tx, ctx.catalog, ctx.player, reward_id, player_lv)
+        // The mark above and the items are one transaction. A reward that cannot be paid ends it
+        // here and takes the mark back, although no reward in the game's data is like that.
+        let items = resolve_reward(&mut tx, ctx.catalog, ctx.player, reward_id, player_lv)
             .await?
-            .unwrap_or_default();
-        let grant = if pairs.is_empty() {
-            GrantOutcome::default()
-        } else {
-            grant_items(&mut tx, ctx.catalog, ctx.player, &pairs).await?
-        };
+            .ok_or(StoreError::MissingConfig)?;
+        let grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
         let progress =
             crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;

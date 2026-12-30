@@ -10,7 +10,7 @@
 
 [Tiếng Việt](README.md) &nbsp;·&nbsp; **English**
 
-[![Milestone: W6.1.0](https://img.shields.io/badge/Milestone-W6.1.0-238636?style=flat-square)](CHANGELOG.md)
+[![Milestone: W6.2.0](https://img.shields.io/badge/Milestone-W6.2.0-238636?style=flat-square)](CHANGELOG.md)
 [![Rust: 1.98.1](https://img.shields.io/badge/Rust-1.98.1-CE422B?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Edition: 2024](https://img.shields.io/badge/Edition-2024-238636?style=flat-square)](Cargo.toml)
 ![SQLite: v3 schema](https://img.shields.io/badge/SQLite-v3%20schema-2776A8?style=flat-square&logo=sqlite&logoColor=white)
@@ -80,16 +80,15 @@ OverField-LH is a Rust server runtime designed to preserve the local play experi
 
 ## Current milestone
 
-**`W6.1.0` · December 28, 2026**
+**`W6.2.0` · December 30, 2026**
 
-Opens parts of the game that could not be played and counts the tasks that never moved:
+More to discover and to play together:
 
-- **Boss Rush** can be opened, with a ranking and a season reward.
-- **Prayer miracles** appear in the world, and wish fragments come from everyday things.
-- **Transformation and hide-and-seek potions** can be used.
-- **Many tasks, achievements and battle pass entries** that never moved count now.
-
-**In preview:** [`W6.2.0 Preview`](https://github.com/Anhdatdz11/OverField-LH/releases/tag/W6.2.0-preview) brings treasure maps, the Abyss ranking and dice games. It has not been fully played in the real game yet.
+- **Treasure maps** lead to a real place and give a reward.
+- **Abyss ranking** with titles, for real players only.
+- **Dice games** between players who stand together.
+- **Scenic spots** give all their photos, also for spots you visited before.
+- **Chat** no longer shows a message twice.
 
 > [!IMPORTANT]
 > The project is still in beta and does not fully match the original server. Some achievement groups and friend features are still missing.

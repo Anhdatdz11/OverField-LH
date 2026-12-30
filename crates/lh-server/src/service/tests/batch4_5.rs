@@ -2569,6 +2569,17 @@ async fn wave2d_pinned_fresh_boot_map_gather_and_make() {
                 }));
                 continue;
             }
+            // The four daily tasks are drawn by the real date, and some of them count gathering.
+            if frame.msg_id() == cmd::QUEST_NOTICE {
+                let notice: pb::QuestNotice = frame.decode_message().unwrap();
+                assert!(!notice.quests.is_empty());
+                for quest in &notice.quests {
+                    assert!((520_001..=524_008).contains(&quest.quest_id), "{quest:?}");
+                    assert!(quest.conditions.iter().any(|c| c.progress > 0));
+                }
+                assert!(frame.head.packet_id < packet);
+                continue;
+            }
             // The wish fragments of a gathering come after its own reward.
             if frame.msg_id() == cmd::PACK_NOTICE {
                 let pack: pb::PackNotice = frame.decode_message().unwrap();

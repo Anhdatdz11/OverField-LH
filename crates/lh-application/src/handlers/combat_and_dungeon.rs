@@ -4,8 +4,8 @@ use crate::{
     handlers::{
         exploration::{ExplorationRepository, WorldChestSource, WorldRewardKind, stage_world_box},
         item_ops::{
-            BatchInventoryRepository, FAIL, GrantOutcome, InventoryDebits, OK, grant_items,
-            map_status, push_grant_notices,
+            BatchInventoryRepository, FAIL, GrantOutcome, InventoryDebits, OK, map_status,
+            push_grant_notices,
         },
         progression::ProgressionRepository,
     },
@@ -652,20 +652,13 @@ where
             let mut grant = GrantOutcome::default();
             if prev_state != Some(BATTLE_STATE_FINISH) {
                 row.finish_times = row.finish_times.saturating_add(1).max(1);
-                if let Some(reward_id) = scenic_row
-                    .get("first_reward_i_d")
-                    .and_then(Value::as_u64)
-                    .and_then(|v| u32::try_from(v).ok())
-                    .filter(|&id| id != 0)
-                {
-                    let (player_lv, _) = tx.player_level_and_exp(ctx.player).await?;
-                    if let Some(items) =
-                        resolve_reward(&mut tx, ctx.catalog, ctx.player, reward_id, player_lv)
-                            .await?
-                    {
-                        grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
-                    }
-                }
+                grant = crate::scenic::grant_first_visit(
+                    &mut tx,
+                    ctx.catalog,
+                    ctx.player,
+                    req.battle_id,
+                )
+                .await?;
                 tx.upsert_flag_battle(ctx.player, &row, now_secs).await?;
             }
             let progress = if prev_state != Some(BATTLE_STATE_FINISH) {

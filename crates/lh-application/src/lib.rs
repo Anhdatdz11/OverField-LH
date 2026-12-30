@@ -18,6 +18,7 @@ pub mod newcomer;
 pub mod onboarding;
 pub mod ports;
 pub mod progress_engine;
+pub mod scenic;
 pub mod settlement;
 pub mod starter;
 pub mod state;

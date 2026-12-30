@@ -561,6 +561,13 @@ impl InventoryDebits {
     }
 }
 
+/// The items of a reward id, or `None` when it has nothing for this player: its pool is missing, or
+/// no entry fits their level and what they own.
+///
+/// A claim marks the player as paid in the same transaction and must answer `None` with
+/// `MissingConfig`, which takes the mark back. This is a safeguard, not a case players meet: in the
+/// pinned game data every reward of a claim has something to give at every level, except one badge
+/// its makers left as a test. The test `every_reward_named_by_the_data_can_be_paid` checks that.
 pub(crate) async fn resolve_reward(
     tx: &mut impl BatchInventoryRepository,
     catalog: &Catalog,

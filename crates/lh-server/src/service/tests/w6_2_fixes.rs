@@ -1,11 +1,12 @@
 //! Regressions fixed after W6.1.0: the pet bag, the reward of a Gomoku game, game coins, picking
-//! single drops, the first find of a gathering item, answers that end a challenge or hide a chest, and
-//! dice games.
+//! single drops, the first find of a gathering item, answers that end a challenge or hide a chest, dice
+//! games, and the photos of scenic spots.
 use super::batch4_5::{build_exploration_test_catalog, setup_batch4_5};
 use super::reward_and_progress_fixes::{Rig, load_cn_catalog};
 use super::*;
 use lh_application::{
     handlers::{
+        combat_and_dungeon::{CombatAndDungeon, CombatDungeonRepository, FlagBattleRow},
         exploration::{Exploration, ExplorationRepository, PendingChestItem, TreasureBoxRow},
         item_ops::{BatchInventoryRepository, ITEM_GAME_COIN},
         progression::ProgressionRepository,
@@ -339,4 +340,206 @@ async fn two_players_who_throw_together_both_see_who_won() {
     drop((owner, visitor));
     shutdown.cancel();
     task.await.unwrap();
+}
+
+/// Scenic spot 1001 and its photos (`Scenic` -> `Reward.world_level_pool` 201010 -> pool 201011).
+const SPOT: u32 = 1001;
+const PHOTOS: [u32; 4] = [10_701_001, 10_701_002, 10_701_003, 10_701_004];
+
+async fn photos(store: &SqliteStore) -> [i64; 4] {
+    let mut held = [0; 4];
+    for (count, id) in held.iter_mut().zip(PHOTOS) {
+        *count = balance(store, id).await;
+    }
+    held
+}
+
+async fn visit(rig: &Rig, spot: u32, key: &str) -> HandlerOutput {
+    let body = pb::FlagBattleStateUpdateReq {
+        battle_id: spot,
+        battle_state: 0,
+        mission_type: pb::EMissionType::ScenicSpot as i32,
+    };
+    let id = cmd::FLAG_BATTLE_STATE_UPDATE_REQ;
+    let out = rig.run(CombatAndDungeon, 1, id, key, &body).await;
+    assert_eq!(out.reply.status, OK, "{spot}");
+    out
+}
+
+#[tokio::test]
+#[ignore = "requires pinned CN catalog"]
+async fn a_scenic_spot_gives_its_four_photos_once() {
+    let rig = new_rig().await;
+    assert_eq!(photos(&rig.store).await, [0; 4]);
+    let out = visit(&rig, SPOT, "v-1").await;
+    let shown: Vec<_> = out
+        .notices
+        .iter()
+        .filter(|notice| notice.msg_id == cmd::PACK_NOTICE)
+        .flat_map(|notice| {
+            pb::PackNotice::decode(notice.payload.as_slice())
+                .unwrap()
+                .items
+        })
+        .filter_map(|detail| Some(detail.main_item?.item_id))
+        .collect();
+    assert_eq!(shown, PHOTOS);
+    // The same request again, and a second visit.
+    visit(&rig, SPOT, "v-1").await;
+    visit(&rig, SPOT, "v-2").await;
+    assert_eq!(photos(&rig.store).await, [1; 4]);
+
+    // An imported save can hold the photos without the visit.
+    let other = 10_701_005;
+    set_balance(&rig.store, other, 2).await;
+    visit(&rig, 1002, "v-3").await;
+    assert_eq!(balance(&rig.store, other).await, 2);
+    assert_eq!(balance(&rig.store, other + 1).await, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires pinned CN catalog"]
+async fn spots_visited_before_the_fix_give_their_photos_at_login() {
+    let rig = new_rig().await;
+    let give = async || {
+        let mut tx = rig.store.begin().await.unwrap();
+        let given =
+            lh_application::scenic::give_missing_photos(&mut tx, &rig.catalog.0, PLAYER).await;
+        tx.commit().await.unwrap();
+        given.unwrap()
+    };
+    assert_eq!(give().await, 0);
+    let mut tx = rig.store.begin().await.unwrap();
+    let row = FlagBattleRow {
+        battle_id: SPOT,
+        mission_type: pb::EMissionType::ScenicSpot as i32,
+        state: 1,
+        finish_times: 1,
+        ..Default::default()
+    };
+    tx.upsert_flag_battle(PLAYER, &row, noon()).await.unwrap();
+    tx.commit().await.unwrap();
+    set_balance(&rig.store, PHOTOS[0], 2).await;
+    assert_eq!(give().await, 3);
+    assert_eq!(photos(&rig.store).await, [2, 1, 1, 1]);
+    assert_eq!(give().await, 0);
+    assert_eq!(photos(&rig.store).await, [2, 1, 1, 1]);
+}
+
+/// Copies of real saves: each spot ends with all four photos, and nothing else changes.
+#[tokio::test]
+#[ignore = "requires pinned CN catalog and saves"]
+async fn real_saves_get_only_the_photos_they_miss() {
+    let catalog = load_cn_catalog().0;
+    let photo = |id: i64| (10_701_001..=10_753_012).contains(&id);
+    for (name, player, missing) in [
+        ("LH_TEST_RICH_SAVE", 8_150_155, 3 * 4),
+        ("LH_TEST_V2_LEGACY_SAVE", 1_000_002, 4 * 4),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state_v3.sqlite3");
+        std::fs::copy(std::env::var_os(name).unwrap(), &path).unwrap();
+        let store = SqliteStore::open(&path, 1).await.unwrap();
+        let bag = async || {
+            let held = store.inventory(PlayerId(player)).await.unwrap();
+            let mut bag: Vec<(i64, i64)> = held
+                .stackables
+                .iter()
+                .map(|s| (i64::from(s.item_id), s.count))
+                .collect();
+            bag.sort_unstable();
+            bag
+        };
+        let before = bag().await;
+        for expected in [missing, 0] {
+            let mut tx = store.begin().await.unwrap();
+            let given =
+                lh_application::scenic::give_missing_photos(&mut tx, &catalog, PlayerId(player))
+                    .await
+                    .unwrap();
+            tx.commit().await.unwrap();
+            assert_eq!(given, expected, "{name}");
+        }
+        let after = bag().await;
+        let new: Vec<_> = after.iter().filter(|row| !before.contains(row)).collect();
+        assert_eq!(new.len(), missing, "{name}");
+        assert!(new.iter().all(|&&(id, count)| photo(id) && count == 1));
+        assert_eq!(after.len(), before.len() + missing, "{name}");
+        store.close().await;
+    }
+}
+
+/// A claim marks the player as paid and pays in one transaction, so it only needs a reward that has
+/// something to give. This checks the rewards themselves: every id the data names, at every level.
+#[test]
+#[ignore = "requires pinned CN catalog"]
+fn every_reward_named_by_the_data_can_be_paid() {
+    fn ids(value: &serde_json::Value, field: &str, out: &mut Vec<u64>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, value) in map {
+                    match value.as_u64() {
+                        Some(id) if key == field => out.push(id),
+                        _ => ids(value, field, out),
+                    }
+                }
+            }
+            serde_json::Value::Array(list) => list.iter().for_each(|v| ids(v, field, out)),
+            _ => {}
+        }
+    }
+    let catalog = load_cn_catalog().0;
+    let top = catalog.global_config_u32("Player_Level_Max").unwrap();
+    for (file, table, field) in [
+        ("Cooking", "cook_food", "reward_i_d"),
+        ("Fishing", "fishing_info", "reward_i_d"),
+        ("Make", "make_item", "reward_i_d"),
+        ("Handicraft", "handicraft_item", "reward_i_d"),
+        ("Spin", "spin_item", "reward_i_d"),
+        ("LifeGather", "life_gather_item", "reward_i_d"),
+        ("Scenic", "scenic", "first_reward_i_d"),
+        ("Quest", "quest", "first_reward"),
+        ("Quest", "quest", "reward"),
+        ("Story", "story", "reward"),
+        ("AchieveQuest", "achieve_quest", "reward_i_d"),
+        ("AchieveQuest", "achieve_quest_group", "reward_i_d"),
+        ("ArchaeologyAchieve", "archaeology_achieve", "reward_i_d"),
+        ("Abyss", "season_achieve", "reward_i_d"),
+        ("BossRush", "boss_rush_achieve", "reward_i_d"),
+        ("BossRush", "boss_rush_rank", "reward_i_d"),
+        ("CollectionItem", "collect_item_photo_item", "reward_i_d"),
+        ("CollectionItem", "collection_item_book", "reward_i_d"),
+        ("CollectionItem", "collection_item_data", "reward_i_d"),
+        ("CollectionItem", "collection_item_file", "reward_i_d"),
+        ("CollectionItem", "collection_item_item", "reward_i_d"),
+        ("Dungeon", "dungeon", "reward_i_d"),
+        ("Manual", "manual", "un_lock_reward_i_d"),
+        ("Manual", "manual_dungeon", "un_lock_reward_i_d"),
+    ] {
+        let mut named = Vec::new();
+        for row in catalog.rows(file, table) {
+            ids(row, field, &mut named);
+        }
+        if table == "scenic" {
+            let badges = catalog.global_config_u32("MoonStone_ChangeReward");
+            named.push(u64::from(badges.unwrap()));
+        }
+        named.sort_unstable();
+        named.dedup();
+        // 5033290 holds only a badge its makers named "偷笑挑战徽章（测试）". Test items are never given
+        // out, so its claim is refused and nothing is marked.
+        named.retain(|&id| !matches!(id, 0 | 999_999_999 | 5_033_290));
+        assert!(!named.is_empty(), "{file}.{table}");
+        for id in named {
+            let id = u32::try_from(id).unwrap();
+            for level in 1..=top {
+                let paid = catalog
+                    .reward_specs(catalog.reward_reference(id), level)
+                    .is_some_and(|items| {
+                        items.iter().any(|i| i.need_items.is_empty() && i.min > 0)
+                    });
+                assert!(paid, "{file}.{table}: reward {id} at level {level}");
+            }
+        }
+    }
 }

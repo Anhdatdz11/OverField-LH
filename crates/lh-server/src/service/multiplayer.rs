@@ -894,14 +894,18 @@ impl ChannelHub {
                 let r: SendChatMsgReq = input.decode_message()?;
                 require!(r.text.len() <= 1024 && (!r.text.trim().is_empty() || r.expression != 0));
                 let user = db.player(ctx.player).await?;
+                let snapshot = db.snapshot(ctx.player).await?;
                 let msg = ChatMsgData {
                     player_id: me,
                     name: user.name,
                     head: user.head_id,
+                    badge: leader(&snapshot)
+                        .and_then(|c| c.appearance.as_ref())
+                        .map_or(0, |a| a.badge),
+                    avatar_frame: db.main_data_extras(ctx.player).await?.avatar_frame,
                     text: r.text.clone(),
                     expression: r.expression,
                     send_time: now,
-                    ..Default::default()
                 };
                 if r.r#type == 2 {
                     require!(
@@ -911,7 +915,7 @@ impl ChannelHub {
                 }
                 let s = self.lock();
                 let room = s.room(ctx.connection);
-                let (targets, scope) = match r.r#type {
+                let (mut targets, scope) = match r.r#type {
                     0 if room.is_some() => (s.targets(|_| true), room),
                     1 => {
                         let channel = |sid| s.channels.get(&sid).copied().unwrap_or(1);
@@ -924,7 +928,7 @@ impl ChannelHub {
                             None,
                         )
                     }
-                    2 => (s.targets(|p| p == me || p == r.player_id), None),
+                    2 => (s.targets(|p| p == r.player_id), None),
                     5 => {
                         let Some(team) = s.party(me) else {
                             return Ok(fail(reply));
@@ -936,6 +940,13 @@ impl ChannelHub {
                     }
                     _ => return Ok(fail(reply)),
                 };
+                // The notice is for the others. The sender's game draws its own message, with badge,
+                // frame and the bubble above the head, as soon as the answer below says OK, and it
+                // does not check a notice for its own player id. Sent back, a message would show
+                // twice, and a private one would open a talk with oneself.
+                // Source: client CN 1.1.12.0, UIChatSystem.SendMessageData (its callback) and
+                // UpdateView, ChatSystem.SendEmtion, OnUpdateChatData and ShowChatMessage.
+                targets.retain(|&sid| sid != ctx.connection);
                 self.emit(
                     targets,
                     scope,
@@ -989,14 +1000,8 @@ impl ChannelHub {
                 let snapshot = db.snapshot(ctx.player).await?;
                 let inventory = db.inventory(ctx.player).await?;
                 let schemes = db.fashion_dye_schemes(ctx.player).await?;
-                let leader = snapshot
-                    .active_team
-                    .as_ref()
-                    .and_then(|team| team.character_ids.first().copied())
-                    .and_then(|cid| snapshot.characters.iter().find(|c| c.character_id == cid))
-                    .or_else(|| snapshot.characters.first());
                 let (character_id, weapon_id, badge, outfits, outfit_ids) =
-                    snapshot_photo_appearance(leader, &inventory, &schemes);
+                    snapshot_photo_appearance(leader(&snapshot), &inventory, &schemes);
                 let mut info = PhotoDetailInfo {
                     character_id,
                     player_id: me,
@@ -1732,6 +1737,16 @@ pub(crate) const fn normalize_photo_upload_time_secs(ts: i64) -> i64 {
     } else {
         ts
     }
+}
+
+/// The character others see the player as: the first of the team in use.
+fn leader(snapshot: &lh_application::state::Snapshot) -> Option<&lh_application::state::Character> {
+    snapshot
+        .active_team
+        .as_ref()
+        .and_then(|team| team.character_ids.first())
+        .and_then(|cid| snapshot.characters.iter().find(|c| c.character_id == *cid))
+        .or_else(|| snapshot.characters.first())
 }
 
 fn snapshot_photo_appearance(

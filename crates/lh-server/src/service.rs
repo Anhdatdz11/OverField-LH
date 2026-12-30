@@ -1219,6 +1219,9 @@ async fn session(
                     if let Err(error) = place_treasure_maps(store, catalog, player).await {
                         tracing::warn!(%error, "treasure maps were not given a place");
                     }
+                    if let Err(error) = give_missing_photos(store, catalog, player).await {
+                        tracing::warn!(%error, "photos of scenic spots were not given");
+                    }
                     let mut snapshot = match store.snapshot(player).await {
                         Ok(snapshot) => snapshot,
                         Err(error) => {
@@ -2360,6 +2363,18 @@ async fn place_treasure_maps(
     use lh_application::ports::{Repository, UnitOfWork};
     let mut tx = store.begin().await?;
     lh_application::treasure_maps::place_all_maps(&mut tx, catalog, player).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn give_missing_photos(
+    store: &SqliteStore,
+    catalog: &lh_catalog::Catalog,
+    player: PlayerId,
+) -> Result<()> {
+    use lh_application::ports::{Repository, UnitOfWork};
+    let mut tx = store.begin().await?;
+    lh_application::scenic::give_missing_photos(&mut tx, catalog, player).await?;
     tx.commit().await?;
     Ok(())
 }

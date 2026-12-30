@@ -1,4 +1,8 @@
 use super::*;
+use lh_application::{
+    handlers::fashion_and_appearance::FashionAppearanceRepository,
+    ports::{Repository, UnitOfWork},
+};
 use lh_domain::scene::SceneRoom;
 
 #[test]
@@ -201,6 +205,72 @@ async fn two_local_accounts_share_photos_and_friendship_over_tcp() {
     assert_eq!(accepted.status, OK);
     assert_eq!(store.links(91, 2).await.unwrap(), [92]);
     assert_eq!(store.links(92, 2).await.unwrap(), [91]);
+    alice.drain().await;
+    bob.drain().await;
+    // Nearby, channel and private. The sender's game draws its own message, so only the other player
+    // is sent one, with the badge and the frame the sender wears.
+    let mut tx = store.begin().await.unwrap();
+    tx.update_player_appearance(PlayerId(91), 9002, 0)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let character = store.snapshot(PlayerId(91)).await.unwrap().characters[0].character_id;
+    lh_application::state::mutate_state(
+        &store,
+        PlayerId(91),
+        lh_application::state::StateChange::Appearance {
+            character_id: character,
+            appearance: lh_domain::Appearance {
+                badge: 11,
+                ..Default::default()
+            },
+            ownership: vec![],
+        },
+    )
+    .await
+    .unwrap();
+    for (kind, player_id) in [(0, 0), (1, 0), (2, 92)] {
+        let text = format!("hello {kind}");
+        let sent: pb::SendChatMsgRsp = alice
+            .rpc(
+                cmd::SEND_CHAT_MSG_REQ,
+                cmd::SEND_CHAT_MSG_RSP,
+                pb::SendChatMsgReq {
+                    r#type: kind,
+                    player_id,
+                    text: text.clone(),
+                    ..Default::default()
+                },
+            )
+            .await;
+        assert_eq!((sent.status, &sent.text), (OK, &text));
+        let mut messages = Vec::new();
+        for client in [&mut alice, &mut bob] {
+            let frames = client.drain().await;
+            messages.push(
+                frames
+                    .iter()
+                    .filter(|f| f.msg_id() == cmd::CHAT_MSG_NOTICE)
+                    .map(|f| f.decode_message::<pb::ChatMsgNotice>().unwrap())
+                    .collect::<Vec<_>>(),
+            );
+        }
+        assert!(
+            messages[0].is_empty(),
+            "type {kind} came back to its sender"
+        );
+        if kind == 0 {
+            // Each stands in their own garden, out of earshot.
+            assert!(messages[1].is_empty());
+            continue;
+        }
+        let [notice] = messages[1].as_slice() else {
+            panic!("type {kind}: {:?}", messages[1]);
+        };
+        let msg = notice.msg.as_ref().unwrap();
+        assert_eq!((notice.r#type, msg.player_id, &msg.text), (kind, 91, &text));
+        assert_eq!((msg.badge, msg.avatar_frame), (11, 9002), "type {kind}");
+    }
     drop((alice, bob));
     shutdown.cancel();
     task.await.unwrap();

@@ -4,6 +4,24 @@ All notable changes to OverField-LH-Core are documented in this file.
 
 Versions follow `W<generation>.<update>.<patch>`: the first number changes when the core is renewed, `W6.x.0` is a large update or fix, `W6.x.y` is a hotfix or small patch for it. The leading `W` is required, because the Launcher compares it when it decides which version is newer.
 
+## [W6.2.0] - 2026-12-30
+
+The stable version of `W6.2.0-preview`. It has everything listed there, and these changes.
+
+### Fixed
+- **Scenic spots** give their four photos on the first visit. The server could not read the kind of reward they use and gave nothing. Spots you have already visited give their missing photos the next time you log in.
+- **Chat:** a message you send shows once instead of twice, and a private message no longer opens a talk with yourself. Other players see your badge and avatar frame beside it.
+- **Server log:** a top-up that the server refuses on purpose is no longer written down as a server error.
+
+### Changed
+- **Life skill achievements and star badges:** a reward that cannot be paid is refused instead of being marked as claimed. None of their rewards in the game's data is like that, so nothing changes in play. A new test checks at every level that the rewards named by the data can be paid. The only exception is a badge of a later Abyss season that the game's makers marked as a test item.
+
+### Known limitations
+- Treasure maps, the Abyss ranking and dice are tested automatically, but have had little play in the real game.
+- The page of the anniversary shop still needs a mod that is not released yet. Its activities count without it.
+- Saves get one new table. W6.1.0 can still open them.
+- Other players in a room do not see your potion effects.
+
 ## [W6.2.0-preview] - 2026-12-28
 
 A preview: the automatic tests pass, but most of it has not been played in the real game yet.

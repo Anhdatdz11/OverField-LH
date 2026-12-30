@@ -44,7 +44,6 @@ pub fn classify_outcome(message: MsgId, status: i32) -> RpcOutcomeClass {
         | CLIENT_LOG_MESSAGE_RSP
         | UPLOAD_FG_BYTES_RSP
         | SCENE_SIT_VEHICLE_RSP
-        | CREATE_PAY_ORDER_RSP
         | WISH_LIST_OPERATE_RSP
         | WISH_LIST_BY_SHOP_ID_RSP
         | WISH_LIST_BUY_RSP
@@ -78,6 +77,8 @@ pub fn classify_outcome(message: MsgId, status: i32) -> RpcOutcomeClass {
         | GOMOKU_ONLINE_PLAYER_PLACE_STONE_RSP
         | GOMOKU_ONLINE_PLAYER_LEAVE_RSP
         | GOMOKU_ONLINE_PLAYER_START_PLAY_RSP => &[2],
+        // 1451 is "not paid": the server takes no real money, so it refuses every order on purpose.
+        CREATE_PAY_ORDER_RSP => &[2, 1451],
         PLAYER_ENERGY_BUY_RSP
         | PLAYER_VITALITY_BUY_RSP
         | COLLECT_COIN_RSP
@@ -472,6 +473,13 @@ mod tests {
             ExpectedGameplayRejection
         );
         assert_eq!(classify_outcome(PLAYER_PING_RSP, 6), ProtocolOrServerError);
+        assert_eq!(
+            classify_outcome(
+                CREATE_PAY_ORDER_RSP,
+                crate::pb::StatusCode::NotPayment as i32
+            ),
+            RpcOutcomeClass::ExpectedGameplayRejection
+        );
         assert_eq!(
             classify_outcome(CHANGE_WORLD_LEVEL_RSP, 2),
             ExpectedGameplayRejection

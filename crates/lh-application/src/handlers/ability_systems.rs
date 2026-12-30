@@ -506,14 +506,9 @@ where
             return Ok((GrantOutcome::default(), Default::default()));
         };
         let (player_lv, _) = tx.player_level_and_exp(ctx.player).await?;
-        let Some(items) =
-            resolve_reward(&mut tx, ctx.catalog, ctx.player, reward_id, player_lv).await?
-        else {
-            return Ok((
-                GrantOutcome::default(),
-                crate::progress_engine::Delta::default(),
-            ));
-        };
+        let items = resolve_reward(&mut tx, ctx.catalog, ctx.player, reward_id, player_lv)
+            .await?
+            .ok_or(StoreError::MissingConfig)?;
         let grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
         let progress =
@@ -628,11 +623,10 @@ where
             .filter(|&r| r != 0)
         {
             let (player_lv, _) = tx.player_level_and_exp(ctx.player).await?;
-            if let Some(items) =
-                resolve_reward(&mut tx, ctx.catalog, ctx.player, reward_id, player_lv).await?
-            {
-                grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
-            }
+            let items = resolve_reward(&mut tx, ctx.catalog, ctx.player, reward_id, player_lv)
+                .await?
+                .ok_or(StoreError::MissingConfig)?;
+            grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
         }
         let events = crate::handlers::item_ops::item_received_events(&grant);
         let progress =

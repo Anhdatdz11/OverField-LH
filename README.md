@@ -10,7 +10,7 @@
 
 **Tiếng Việt** &nbsp;·&nbsp; [English](README.en.md)
 
-[![Milestone: W6.1.0](https://img.shields.io/badge/Milestone-W6.1.0-238636?style=flat-square)](CHANGELOG.md)
+[![Milestone: W6.2.0](https://img.shields.io/badge/Milestone-W6.2.0-238636?style=flat-square)](CHANGELOG.md)
 [![Rust: 1.98.1](https://img.shields.io/badge/Rust-1.98.1-CE422B?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Edition: 2024](https://img.shields.io/badge/Edition-2024-238636?style=flat-square)](Cargo.toml)
 ![SQLite: v3 schema](https://img.shields.io/badge/SQLite-v3%20schema-2776A8?style=flat-square&logo=sqlite&logoColor=white)
@@ -80,16 +80,15 @@ OverField-LH là một runtime máy chủ viết bằng Rust, hướng đến vi
 
 ## Cột mốc hiện tại
 
-**`W6.1.0` · 28/12/2026**
+**`W6.2.0` · 30/12/2026**
 
-Mở lại những phần chưa chơi được và đếm đủ những nhiệm vụ từng đứng yên:
+Thêm những thứ để khám phá và chơi cùng nhau:
 
-- **Diễn tập liên hợp** mở được, có xếp hạng và thưởng cuối mùa.
-- **Kỳ tích cầu nguyện** xuất hiện ngoài thế giới, và mảnh đá cầu nguyện kiếm được từ các việc thường ngày.
-- **Thuốc biến hình và trốn tìm** dùng được.
-- **Nhiều nhiệm vụ, thành tích và mục Battle Pass** từng đứng yên nay được đếm.
-
-**Đang xem trước:** [`W6.2.0 Preview`](https://github.com/Anhdatdz11/OverField-LH/releases/tag/W6.2.0-preview) có bản đồ kho báu, xếp hạng Vực Sâu và trò xúc xắc. Bản này chưa được chơi thử đầy đủ trong game.
+- **Bản đồ kho báu** dẫn tới điểm đào thật và có phần thưởng.
+- **Xếp hạng Vực Sâu** có danh hiệu, chỉ tính người chơi thật.
+- **Trò xúc xắc** giữa những người đứng gần nhau.
+- **Điểm ngắm cảnh** tặng đủ ảnh, kể cả những điểm bạn đã ghé trước đây.
+- **Chat** không còn hiện tin nhắn hai lần.
 
 > [!IMPORTANT]
 > Dự án vẫn ở giai đoạn beta và chưa khớp hoàn toàn với máy chủ gốc. Một số nhóm thành tích và tính năng bạn bè chưa có.
