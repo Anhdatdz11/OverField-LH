@@ -155,6 +155,52 @@ impl Catalog {
         )
     }
 
+    /// The star symbol a finished task pays. Every task pays one, of the world its page belongs to.
+    ///
+    /// Sources: the task list shows that symbol beside each task (game client). In the owner's save
+    /// from the original server the tasks claimed on each of the eight pages, and the one symbol
+    /// quest `100031` gives, equal the symbols spent and held.
+    pub fn star_task_symbol(&self, achieve_id: u32) -> Option<u32> {
+        let area = self
+            .rows("MoonStone", "stone_area_data")
+            .iter()
+            .find(|area| {
+                u32_field(area, "reward_quest_i_d")
+                    .and_then(|id| self.row("MoonStone", "stone_reward_quest_data", id))
+                    .and_then(|row| row.get("stone_reward_quest_data_group_info")?.as_array())
+                    .into_iter()
+                    .flatten()
+                    .any(|task| u32_field(task, "achieve_condition_i_d") == Some(achieve_id))
+            })?;
+        u32_field(area, "item_i_d")
+    }
+
+    /// How many active nodes finish a page.
+    pub fn star_page_size(&self, page: u32) -> Option<usize> {
+        u32_field(self.moonstone_area_for_page(page)?, "unlock_count")
+            .and_then(|count| usize::try_from(count).ok())
+            .filter(|&count| count > 0)
+    }
+
+    /// The core reward of a finished page, from the text the screen shows: `获得[限定券]x10`.
+    pub fn star_core_reward(&self, page: u32) -> Option<Vec<(u32, u32)>> {
+        let text = self
+            .row(
+                "String_Simplified",
+                "string_moon_stone_text",
+                u32_field(self.moonstone_area_for_page(page)?, "reward_text_i_d")?,
+            )?
+            .get("text")?
+            .as_array()?
+            .last()?
+            .as_str()?;
+        promised_items(text)
+            .into_iter()
+            .map(|(name, count)| Some((self.lowest_item(|_, item| item == name)?, count)))
+            .collect::<Option<Vec<_>>>()
+            .filter(|items| !items.is_empty())
+    }
+
     fn star_nodes(&self, area: &Value, page: u32) -> Option<Vec<StarNode<'_>>> {
         let unlock = u32_field(area, "unlock_i_d").unwrap_or(page);
         let entries = self
@@ -360,5 +406,34 @@ mod tests {
         }
         assert_eq!(total, 198);
         assert_eq!(without_item, ["昆虫观察"]);
+    }
+
+    #[test]
+    #[ignore = "requires pinned CN Nov25 catalog via LH_TEST_CN_CATALOG"]
+    fn every_page_names_its_symbol_and_its_core_reward() {
+        let catalog = cn_catalog();
+        let mut seen = std::collections::BTreeSet::new();
+        for area in catalog.rows("MoonStone", "stone_area_data") {
+            let page = u32_field(area, "i_d").unwrap();
+            let symbol = u32_field(area, "item_i_d").unwrap();
+            let quests = u32_field(area, "reward_quest_i_d").unwrap();
+            let tasks = catalog
+                .row("MoonStone", "stone_reward_quest_data", quests)
+                .unwrap()["stone_reward_quest_data_group_info"]
+                .as_array()
+                .unwrap();
+            for task in tasks {
+                let Some(id) = u32_field(task, "achieve_condition_i_d") else {
+                    continue;
+                };
+                assert!(seen.insert(id), "{id} is on two pages");
+                assert_eq!(catalog.star_task_symbol(id), Some(symbol), "{id}");
+            }
+            let nodes = catalog.star_nodes(area, page).unwrap();
+            assert_eq!(catalog.star_page_size(page), Some(nodes.len()));
+            assert_eq!(catalog.star_core_reward(page), Some(vec![(110, 10)]));
+        }
+        assert_eq!(seen.len(), 445);
+        assert_eq!(catalog.star_task_symbol(80_100_101), None);
     }
 }

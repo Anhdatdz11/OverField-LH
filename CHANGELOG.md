@@ -4,6 +4,17 @@ All notable changes to OverField-LH-Core are documented in this file.
 
 Versions follow `W<generation>.<update>.<patch>`: the first number changes when the core is renewed, `W6.x.0` is a large update or fix, `W6.x.y` is a hotfix or small patch for it. The leading `W` is required, because the Launcher compares it when it decides which version is newer.
 
+## [W6.2.2] - 2027-01-01
+
+### Fixed
+- **Star tree tasks** give one star symbol each, always the symbol of the tree the task belongs to. Claiming several at once gives one for each. They used to give a single prayer stone instead, however many were claimed.
+- **The core reward of a finished star tree** is the ten limited tickets its screen shows, and it needs every node of the tree. It used to be a prayer stone.
+- **The newcomer event** marks a milestone as claimed only when you claimed it. Claiming one used to show others as claimed too, so they could not be opened.
+- **Claimed event tasks stay claimed** after you log in again. Newcomer tasks used to go back to "not done", and the daily dessert lost its "claimed" button.
+
+### Changed
+- **Rewards you missed** in the star trees are given the next time you log in: one symbol for each task and ten tickets for each core reward you claimed in an older version. You keep the prayer stones you got instead.
+
 ## [W6.2.1] - 2026-12-31
 
 ### Fixed

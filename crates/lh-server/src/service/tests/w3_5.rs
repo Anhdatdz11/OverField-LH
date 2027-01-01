@@ -749,7 +749,7 @@ async fn w3_5_dessert_4008_achieve_notice_anniversary_moonstone_emotes_life_and_
             ),
             (
                 "data/MoonStone.json",
-                json!({"stone_reward_quest_data": {"datas": [{"i_d": 1, "stone_reward_quest_data_group_info": [
+                json!({"stone_area_data": {"datas": [{"i_d": 1, "reward_quest_i_d": 1, "item_i_d": 102}]}, "stone_reward_quest_data": {"datas": [{"i_d": 1, "stone_reward_quest_data_group_info": [
                     {"achieve_condition_i_d": 9201}, {"achieve_condition_i_d": 9202}
                 ]}]}}),
             ),

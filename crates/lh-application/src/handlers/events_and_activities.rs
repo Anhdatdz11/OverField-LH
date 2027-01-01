@@ -638,10 +638,23 @@ where
             )
             .await?;
             let progress = consume_grant_items(&mut tx, ctx, &grant).await?;
+            let mut claimed = 0;
+            for index in ctx.catalog.activity_quest_progress_indexes(req.activity_id) {
+                let key = format!("quest_progress:{index}");
+                if tx
+                    .load_activity_tx(ctx.player, req.activity_id, &key)
+                    .await?
+                    .is_some_and(|row| row.claimed)
+                {
+                    claimed |= milestone_bit(index);
+                }
+            }
             let rsp = pb::ActivityQuestRewardRsp {
                 status: OK,
                 param: req.param,
-                reward_id: rew_id,
+                // The client reads this as every claimed milestone, one bit each, not as an item
+                // (`ActivitySystem.OnSevenDayQuestAchieveReward`).
+                reward_id: claimed,
                 is_progress: true,
                 rewards: grant.details.clone(),
             };
@@ -3568,6 +3581,14 @@ fn is_activity_quest_completed(
     })
 }
 
+/// Milestone `index` in the number the client keeps them in. They count from one.
+fn milestone_bit(index: u32) -> u32 {
+    match index {
+        1..31 => 1 << index,
+        _ => 0,
+    }
+}
+
 fn project_activity_quest(
     catalog: &lh_catalog::Catalog,
     activity_id: u32,
@@ -3586,9 +3607,7 @@ fn project_activity_quest(
             .strip_prefix("quest_progress:")
             .and_then(|v| v.parse::<u32>().ok())
         {
-            if idx > 0 && idx < 31 {
-                progress_reward |= 1_u32 << idx;
-            }
+            progress_reward |= milestone_bit(idx);
         } else if let Some(aid) = s
             .sub_key
             .strip_prefix("quest:")
@@ -3729,6 +3748,11 @@ fn project_activity_regular(
                         .entry(achieve_id)
                         .and_modify(|v| *v |= is_reward)
                         .or_insert(is_reward);
+                    // The client marks claimed tasks from this list only, whatever pool they are in. It
+                    // reads the daily list for random pools alone (`ActivitySystem.OnRegularActivityInfo`).
+                    if is_reward {
+                        pool_map.insert(achieve_id, true);
+                    }
                 }
                 2 => {
                     daily_refresh_map
@@ -3819,12 +3843,10 @@ pub async fn ensure_dessert_supply_daily_achieve_tx(
             },
         )
         .await?;
-        if !claimed_today {
-            ready.push(pb::Achieve {
-                achieve_id: aid,
-                count: 1,
-            });
-        }
+        ready.push(pb::Achieve {
+            achieve_id: aid,
+            count: 1,
+        });
     }
     Ok(ready)
 }
@@ -3848,6 +3870,17 @@ fn is_regular_claimed_in_states(
             today,
         )
     })
+}
+
+/// The count the client gets for an activity task at login. It starts every task at zero, and shows a
+/// claimed one as claimed only once its count is full (seen in the game: claimed tasks read `未完成`
+/// after the next login). A claimed task is therefore never sent below its goal.
+fn shown_count(catalog: &lh_catalog::Catalog, achieve_id: u32, count: u64, claimed: bool) -> u64 {
+    if claimed {
+        count.max(u64::from(catalog.achieve_count_param(achieve_id)))
+    } else {
+        count
+    }
 }
 
 pub async fn collect_activity_achieves_tx(
@@ -3874,9 +3907,7 @@ pub async fn collect_activity_achieves_tx(
         }
         for aid in catalog.activity_quest_achieve_ids(act_id) {
             let quest_key = format!("quest:{aid}");
-            if states.iter().any(|s| s.claimed && s.sub_key == quest_key) {
-                continue;
-            }
+            let claimed = states.iter().any(|s| s.claimed && s.sub_key == quest_key);
             let count = crate::progress_engine::effective_achieve_count(
                 tx,
                 catalog,
@@ -3885,6 +3916,7 @@ pub async fn collect_activity_achieves_tx(
                 crate::progress_engine::AchieveCheckWindow::Permanent,
             )
             .await?;
+            let count = shown_count(catalog, aid, count, claimed);
             if count > 0 && seen.insert(aid) {
                 out.push(pb::Achieve {
                     achieve_id: aid,
@@ -3909,13 +3941,12 @@ pub async fn collect_activity_achieves_tx(
                 activity_login_window(catalog, act_id, now_secs, client_seconds)
             };
             for aid in catalog.activity_regular_pool_achieves(act_id, pool_type) {
-                if is_regular_claimed_in_states(&states, aid, is_daily.then_some(today)) {
-                    continue;
-                }
+                let claimed = is_regular_claimed_in_states(&states, aid, is_daily.then_some(today));
                 let count = crate::progress_engine::effective_achieve_count(
                     tx, catalog, player, aid, window,
                 )
                 .await?;
+                let count = shown_count(catalog, aid, count, claimed);
                 if (is_daily || count > 0) && seen.insert(aid) {
                     out.push(pb::Achieve {
                         achieve_id: aid,

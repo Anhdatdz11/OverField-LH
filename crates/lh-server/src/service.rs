@@ -1222,6 +1222,9 @@ async fn session(
                     if let Err(error) = give_missing_photos(store, catalog, player).await {
                         tracing::warn!(%error, "photos of scenic spots were not given");
                     }
+                    if let Err(error) = give_owed_star_rewards(store, catalog, player).await {
+                        tracing::warn!(%error, "rewards of the star tree were not given");
+                    }
                     let mut snapshot = match store.snapshot(player).await {
                         Ok(snapshot) => snapshot,
                         Err(error) => {
@@ -1614,16 +1617,8 @@ async fn session(
                         packet: 0,
                         seq: &mut progress.counters.sc,
                     };
-                    push_activity_notices(
-                        &mut socket,
-                        &mut activity_reply,
-                        store,
-                        catalog,
-                        player,
-                        &time,
-                        (true, true, true, true),
-                    )
-                    .await?;
+                    // Counts first, claimed marks after: the client takes a task it gets a count for as
+                    // not claimed yet.
                     if !dessert_achieves.is_empty() {
                         send(
                             &mut socket,
@@ -1639,6 +1634,16 @@ async fn session(
                         )
                         .await?;
                     }
+                    push_activity_notices(
+                        &mut socket,
+                        &mut activity_reply,
+                        store,
+                        catalog,
+                        player,
+                        &time,
+                        (true, true, true, true),
+                    )
+                    .await?;
                     if let Some(bless_notice) =
                         lh_application::handlers::ability_systems::build_bless_tree_boot_notice(
                             store,
@@ -2363,6 +2368,18 @@ async fn place_treasure_maps(
     use lh_application::ports::{Repository, UnitOfWork};
     let mut tx = store.begin().await?;
     lh_application::treasure_maps::place_all_maps(&mut tx, catalog, player).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn give_owed_star_rewards(
+    store: &SqliteStore,
+    catalog: &lh_catalog::Catalog,
+    player: PlayerId,
+) -> Result<()> {
+    use lh_application::ports::{Repository, UnitOfWork};
+    let mut tx = store.begin().await?;
+    lh_application::star_tree::give_owed_rewards(&mut tx, catalog, player).await?;
     tx.commit().await?;
     Ok(())
 }

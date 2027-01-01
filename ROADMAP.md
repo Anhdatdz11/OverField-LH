@@ -8,7 +8,7 @@ Trang này nói về những thứ đang làm. Chưa có ngày phát hành, và 
 
 W6 là bản dành cho mọi người chơi. Tính năng, tối ưu và sửa lỗi nào làm xong thì ra ở W6 trước, không phải đợi W7.
 
-- **Vừa xong:** W6.2.1 sửa bảo hiểm của banner giới hạn theo đúng lời game. Trước đó W6.2.0 thêm bản đồ kho báu, xếp hạng Vực Sâu, xúc xắc và ảnh ở điểm ngắm cảnh.
+- **Vừa xong:** W6.2.2 trả đúng quà của cây Tinh Vân và sự kiện Tân Binh, kèm bù phần nhận thiếu ở cây Tinh Vân. Trước đó W6.2.1 sửa bảo hiểm của banner giới hạn theo đúng lời game, W6.2.0 thêm bản đồ kho báu, xếp hạng Vực Sâu, xúc xắc và ảnh ở điểm ngắm cảnh.
 - **Tiếp theo:** sửa những gì người chơi báo về, rồi làm tiếp các phần chưa có như bảng hạng bạn bè và hiệu ứng thuốc để người khác cũng thấy.
 
 ## Launcher 1.3.0
@@ -43,7 +43,7 @@ This page is about work in progress. There are no release dates, and things may 
 
 W6 is the version for every player. Features, improvements and fixes come out in W6 as soon as they are ready, without waiting for W7.
 
-- **Just finished:** W6.2.1 makes limited banners count their guarantee as the game says. Before it, W6.2.0 added treasure maps, the Abyss ranking, dice and the photos of scenic spots.
+- **Just finished:** W6.2.2 gives the right rewards in the star trees and the newcomer event, and what you missed in the star trees. Before it, W6.2.1 made limited banners count their guarantee as the game says, and W6.2.0 added treasure maps, the Abyss ranking, dice and the photos of scenic spots.
 - **Next:** fixes for what players report, then parts that are still missing, such as the friend ranking and potion effects that other players can see.
 
 ## Launcher 1.3.0

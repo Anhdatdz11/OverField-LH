@@ -126,7 +126,7 @@ impl Rig {
         handler.handle(&ctx, &frame).await.unwrap()
     }
 
-    async fn balance(&self, item_id: u32) -> i64 {
+    pub(super) async fn balance(&self, item_id: u32) -> i64 {
         self.store
             .read_test_stackable_balance(PLAYER, item_id)
             .await
@@ -1713,11 +1713,16 @@ async fn cn_round3_boot_and_live_activity_notices_and_gift_login_days() {
             .unwrap();
         let mut achieves = Vec::new();
         let mut gifts = Vec::new();
+        let mut marked = false;
         loop {
             let f = client.next().await;
             match f.msg_id() {
                 cmd::PLAYER_PING_RSP => break,
+                cmd::ACTIVITY_QUEST_DATA_NOTICE | cmd::ACTIVITY_REGULAR_DATA_NOTICE => {
+                    marked = true;
+                }
                 cmd::ACHIEVE_NOTICE => {
+                    assert!(!marked, "the count of a task clears its claimed mark");
                     let n: pb::AchieveNotice = f.decode_message().unwrap();
                     achieves.extend(n.achieves);
                 }
@@ -1846,7 +1851,7 @@ async fn cn_round3_boot_and_live_activity_notices_and_gift_login_days() {
     assert_eq!(find_ach(&growth_delta.achieves, 80100101), None);
 
     // 3. Daily regular 260326130 / 80509103 (pool_type=4): kill -> claim -> kill again omits 1720
-    //    while counter still increments; same-day relogin omits 80509103; Day 3 sends 0!
+    //    while counter still increments; same-day relogin sends the full count; Day 3 sends 0!
     let k1 = emit_consume(
         "r3-kill-1",
         ProgressEvent::MonsterKilled {
@@ -1894,13 +1899,14 @@ async fn cn_round3_boot_and_live_activity_notices_and_gift_login_days() {
     tx.rollback().await.unwrap();
     assert_eq!(today_count, 2);
 
-    // Reconnect on same day (Day 2): 1720 omits claimed 80100305, 80100101, and 80509103.
+    // Reconnect on same day (Day 2): claimed tasks come with a full count, or the client shows them
+    // as not done.
     drop(client);
     let (mut client2, ..) = boot_client(addr).await;
     let (boot2_ach, _) = collect_boot_notices(&mut client2).await;
-    assert_eq!(find_ach(&boot2_ach, 80100305), None);
-    assert_eq!(find_ach(&boot2_ach, 80100101), None);
-    assert_eq!(find_ach(&boot2_ach, 80509103), None);
+    for claimed in [80100305, 80100101, 80509103] {
+        assert!(find_ach(&boot2_ach, claimed) >= Some(1), "{claimed}");
+    }
 
     // Advance to Day 3 (after 05:00 UTC+8 rollover): reconnect sends 80509103 with count=0!
     drop(client2);
@@ -1908,7 +1914,7 @@ async fn cn_round3_boot_and_live_activity_notices_and_gift_login_days() {
     let (mut client3, ..) = boot_client(addr).await;
     let (boot3_ach, boot3_gift) = collect_boot_notices(&mut client3).await;
     assert_eq!(find_ach(&boot3_ach, 80509103), Some(0));
-    assert_eq!(find_ach(&boot3_ach, 80100305), None);
+    assert!(find_ach(&boot3_ach, 80100305) >= Some(1));
     let gift_day3 = boot3_gift
         .iter()
         .flat_map(|g| g.quest_info_lst.iter())
@@ -2632,8 +2638,8 @@ async fn cn_r4_05_regular_legacy_pool_zero_claim_blocks_reclaim_and_notices() {
             .await
             .unwrap();
     assert!(
-        ds.is_empty(),
-        "regular:0:80400801 must suppress dessert supply notice on same day"
+        ds.iter().any(|a| a.achieve_id == 80400801 && a.count == 1),
+        "the client shows a claimed task as claimed only with its count"
     );
     let ach_4008 = tx.get_achieve(PLAYER, 80400801).await.unwrap().unwrap();
     assert!(ach_4008.rewarded);
@@ -2641,8 +2647,15 @@ async fn cn_r4_05_regular_legacy_pool_zero_claim_blocks_reclaim_and_notices() {
         collect_activity_achieves_tx(&mut tx, &rig.catalog.0, PLAYER, day1_sec, day1_sec)
             .await
             .unwrap();
-    assert!(!collected.iter().any(|a| a.achieve_id == 80400801));
-    assert!(!collected.iter().any(|a| a.achieve_id == 80400201));
+    for task in [80400801, 80400201] {
+        let goal = u64::from(rig.catalog.0.achieve_count_param(task));
+        assert!(
+            collected
+                .iter()
+                .any(|a| a.achieve_id == task && a.count >= goal),
+            "{task}"
+        );
+    }
     assert!(
         lh_application::progress_engine::is_activity_achieve_claimed_tx(
             &mut tx,
@@ -2679,6 +2692,13 @@ async fn cn_r4_05_regular_legacy_pool_zero_claim_blocks_reclaim_and_notices() {
     assert!(
         e4008
             .daily_achieve
+            .iter()
+            .any(|a| a.achieve_id == 80400801 && a.is_reward)
+    );
+    // The client marks claimed tasks from this list only.
+    assert!(
+        e4008
+            .pool_achieve
             .iter()
             .any(|a| a.achieve_id == 80400801 && a.is_reward)
     );

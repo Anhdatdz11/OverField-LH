@@ -414,7 +414,7 @@ pub(super) fn batch4_5_catalog(root: &Path) -> VerifiedCatalog {
     add(
         "data/MoonStone.json",
         json!({
-            "stone_area_data": {"datas": [{"i_d": 1, "scene_i_d": 1, "unlock_i_d": 1, "reward_quest_i_d": 1}]},
+            "stone_area_data": {"datas": [{"i_d": 1, "scene_i_d": 1, "unlock_i_d": 1, "unlock_count": 3, "reward_quest_i_d": 1, "item_i_d": 102}]},
             "stone_unlock_data": {
                 "datas": [{
                     "i_d": 1,
@@ -3300,6 +3300,7 @@ async fn batch5_exploration_archaeology_moon_suppression_gomoku_and_abilities() 
     assert!(badge_11.items.is_empty());
     assert_eq!(client.next().await.msg_id(), cmd::PACK_NOTICE);
 
+    // Two of the three nodes are still closed, and the core reward needs them all.
     let badge_page_rw: pb::AbilityBadgePageRewardRsp = client
         .rpc(
             cmd::ABILITY_BADGE_PAGE_REWARD_REQ,
@@ -3307,8 +3308,7 @@ async fn batch5_exploration_archaeology_moon_suppression_gomoku_and_abilities() 
             pb::AbilityBadgePageRewardReq { page: 1 },
         )
         .await;
-    assert_eq!(badge_page_rw.status, OK);
-    assert_eq!(client.next().await.msg_id(), cmd::PACK_NOTICE);
+    assert_eq!(badge_page_rw.status, pb::StatusCode::Fail as i32);
 
     // 5004 not finished yet -> Claim fails; complete via FlagBattle(5004) or BlessTree prereq test
     let bless_bad: pb::BlessTreeUnlockRsp = client
@@ -3454,7 +3454,7 @@ async fn batch5_exploration_archaeology_moon_suppression_gomoku_and_abilities() 
         badges
             .ability_badge_pages
             .iter()
-            .any(|p| p.page == 1 && p.is_reward && p.active_box_ids == vec![11])
+            .any(|p| p.page == 1 && !p.is_reward && p.active_box_ids == vec![11])
     );
     assert!(badges.ability_badge_reward_achieve_ids.contains(&5004));
 

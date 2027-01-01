@@ -89,6 +89,21 @@ impl AbilitySystemsRepository for SqliteRepository {
         Ok(())
     }
 
+    async fn past_requests(
+        &mut self,
+        player: PlayerId,
+        command: &str,
+    ) -> Result<Vec<Vec<u8>>, StoreError> {
+        sqlx::query_scalar(
+            "SELECT payload FROM applied_commands WHERE player_id = ? AND command = ? ORDER BY rowid",
+        )
+        .bind(player.0)
+        .bind(command)
+        .fetch_all(&mut *self.0)
+        .await
+        .map_err(backend)
+    }
+
     async fn claim_badge_achieve(
         &mut self,
         player: PlayerId,

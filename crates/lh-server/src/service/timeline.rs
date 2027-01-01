@@ -503,17 +503,7 @@ pub(super) async fn notify(
     if let Some(activity_change) = changes.activity_change {
         frames.push(reply.message(cmd::ACTIVITY_CHANGE_NOTICE, ok, &activity_change, false));
     }
-    if let Some(activity_quest) = changes.activity_quest {
-        frames.push(reply.message(cmd::ACTIVITY_QUEST_DATA_NOTICE, ok, &activity_quest, false));
-    }
-    if let Some(activity_regular) = changes.activity_regular {
-        frames.push(reply.message(
-            cmd::ACTIVITY_REGULAR_DATA_NOTICE,
-            ok,
-            &activity_regular,
-            false,
-        ));
-    }
+    // Counts first, claimed marks after, as at login.
     if !changes.dessert_achieves.is_empty() {
         frames.push(reply.message(
             cmd::ACHIEVE_NOTICE,
@@ -522,6 +512,17 @@ pub(super) async fn notify(
                 status: ok,
                 achieves: changes.dessert_achieves,
             },
+            false,
+        ));
+    }
+    if let Some(activity_quest) = changes.activity_quest {
+        frames.push(reply.message(cmd::ACTIVITY_QUEST_DATA_NOTICE, ok, &activity_quest, false));
+    }
+    if let Some(activity_regular) = changes.activity_regular {
+        frames.push(reply.message(
+            cmd::ACTIVITY_REGULAR_DATA_NOTICE,
+            ok,
+            &activity_regular,
             false,
         ));
     }

@@ -1,6 +1,5 @@
 use crate::handlers::{
     exploration::{ExplorationRepository, PendingChestItem},
-    item_ops::resolve_reward,
     progression::ProgressionRepository,
 };
 use crate::settlement::{SettlementReceiptRepository, replay, settle_in_tx};
@@ -69,6 +68,13 @@ pub trait AbilitySystemsRepository:
         player: PlayerId,
         row: &BadgePageRow,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// What the player sent with every applied request of this kind.
+    fn past_requests(
+        &mut self,
+        player: PlayerId,
+        command: &str,
+    ) -> impl Future<Output = Result<Vec<Vec<u8>>, StoreError>> + Send;
 
     fn claim_badge_achieve(
         &mut self,
@@ -477,7 +483,12 @@ where
     let mut tx = ctx.store.begin().await?;
     let res = async {
         if tx
-            .claim(ctx.player, ctx.request_key, "badge_page_reward", &payload)
+            .claim(
+                ctx.player,
+                ctx.request_key,
+                crate::star_tree::CORE_CLAIM,
+                &payload,
+            )
             .await?
             == MutationEffect::AlreadyApplied
         {
@@ -490,25 +501,18 @@ where
             .load_badge_page(ctx.player, req.page)
             .await?
             .ok_or(DomainError::NotEligible)?;
-        if page.active_box_ids.is_empty() {
+        if !crate::star_tree::page_finished(ctx.catalog, &page) {
             return Err(DomainError::NotEligible.into());
         }
         if page.is_rewarded {
             return Err(DomainError::AlreadyClaimed.into());
         }
+        let items = ctx
+            .catalog
+            .star_core_reward(req.page)
+            .ok_or(StoreError::MissingConfig)?;
         page.is_rewarded = true;
         tx.save_badge_page(ctx.player, &page).await?;
-        let Some(reward_id) = ctx
-            .catalog
-            .global_config_u32("MoonStone_ChangeReward")
-            .filter(|&r| r != 0)
-        else {
-            return Ok((GrantOutcome::default(), Default::default()));
-        };
-        let (player_lv, _) = tx.player_level_and_exp(ctx.player).await?;
-        let items = resolve_reward(&mut tx, ctx.catalog, ctx.player, reward_id, player_lv)
-            .await?
-            .ok_or(StoreError::MissingConfig)?;
         let grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
         let progress =
@@ -572,7 +576,7 @@ where
             .claim(
                 ctx.player,
                 ctx.request_key,
-                "badge_achieve_reward",
+                crate::star_tree::TASK_CLAIM,
                 &payload,
             )
             .await?
@@ -585,12 +589,14 @@ where
             ));
         }
         let mut claimed = Vec::new();
+        let mut symbols = BTreeMap::<u32, u32>::new();
         let mut saw_already_claimed = false;
         let mut ineligible = false;
         for &aid in &req.achieve_ids {
-            if !ctx.catalog.moonstone_achieve_exists(aid) {
-                return Err(StoreError::MissingConfig.into());
-            }
+            let symbol = ctx
+                .catalog
+                .star_task_symbol(aid)
+                .ok_or(StoreError::MissingConfig)?;
             let goal = u64::from(ctx.catalog.achieve_count_param(aid));
             let ach_row = tx.get_achieve(ctx.player, aid).await?;
             let finished = ach_row
@@ -609,6 +615,7 @@ where
             }
             tx.mark_achieve_rewarded(ctx.player, aid).await?;
             claimed.push(aid);
+            *symbols.entry(symbol).or_default() += 1;
         }
         if claimed.is_empty() {
             if ineligible && !saw_already_claimed {
@@ -616,18 +623,8 @@ where
             }
             return Err(DomainError::AlreadyClaimed.into());
         }
-        let mut grant = GrantOutcome::default();
-        if let Some(reward_id) = ctx
-            .catalog
-            .global_config_u32("MoonStone_ChangeReward")
-            .filter(|&r| r != 0)
-        {
-            let (player_lv, _) = tx.player_level_and_exp(ctx.player).await?;
-            let items = resolve_reward(&mut tx, ctx.catalog, ctx.player, reward_id, player_lv)
-                .await?
-                .ok_or(StoreError::MissingConfig)?;
-            grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
-        }
+        let items: Vec<_> = symbols.into_iter().collect();
+        let grant = grant_items(&mut tx, ctx.catalog, ctx.player, &items).await?;
         let events = crate::handlers::item_ops::item_received_events(&grant);
         let progress =
             crate::progress_engine::consume(&mut tx, ctx, ctx.request_key, events).await?;

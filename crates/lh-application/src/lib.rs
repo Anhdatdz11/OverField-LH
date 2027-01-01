@@ -20,6 +20,7 @@ pub mod ports;
 pub mod progress_engine;
 pub mod scenic;
 pub mod settlement;
+pub mod star_tree;
 pub mod starter;
 pub mod state;
 pub mod treasure_maps;

@@ -5,8 +5,9 @@ use super::*;
 use lh_application::{
     boot::{Query, Reply},
     handlers::{
-        ability_systems::AbilitySystems, exploration::Exploration,
-        progression::ProgressionRepository,
+        ability_systems::{AbilitySystems, AbilitySystemsRepository, BadgePageRow},
+        exploration::Exploration,
+        progression::{AchieveRow, ProgressionRepository},
     },
     ports::{CommandContext, Repository, UnitOfWork},
     progress_engine::{consume, producer_supported, settle_world_progress_tx},
@@ -292,5 +293,290 @@ async fn star_tree_counts_match_the_original_server() {
         assert_eq!(row.is_some_and(|row| row.finished), count >= goal, "{id}");
     }
     tx.commit().await.unwrap();
+    store.close().await;
+}
+
+/// Item and amount of every line a reward window shows.
+fn shown(items: &[pb::ItemDetail]) -> Vec<(u32, i64)> {
+    items
+        .iter()
+        .filter_map(|detail| match detail.main_item.as_ref()?.item.as_ref()? {
+            pb::item_info::Item::BaseItem(item) => Some((item.item_id, item.num)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires pinned CN catalog"]
+async fn every_claimed_task_pays_one_symbol_of_its_own_world() {
+    let rig = Rig::new(load_cn_catalog(), 1_793_500_000_000, 903).await;
+    for (n, worlds) in [
+        vec![(1, 1)],
+        vec![(1, 3)],
+        vec![(5, 4)],
+        vec![(1, 2), (2, 3)],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut ids = Vec::new();
+        let mut before = Vec::new();
+        for &(world, tasks) in &worlds {
+            // Tasks of earlier rounds are claimed already and may not pay again.
+            let done = rig.balance(300 + world).await as usize;
+            let all = finish_tasks_after(&rig, world, done, tasks).await;
+            ids.extend(all);
+            before.push(done as i64);
+        }
+        let stones = rig.balance(125).await;
+        let out = rig
+            .run(
+                AbilitySystems,
+                1,
+                cmd::ABILITY_BADGE_ACHIEVE_REWARD_REQ,
+                &format!("claim-{n}"),
+                &pb::AbilityBadgeAchieveRewardReq {
+                    achieve_ids: ids.clone(),
+                },
+            )
+            .await;
+        assert_eq!(out.reply.status, OK);
+        let rsp = pb::AbilityBadgeAchieveRewardRsp::decode(&*out.reply.payload).unwrap();
+        assert_eq!(rsp.achieve_ids, ids);
+        let expected: Vec<_> = worlds
+            .iter()
+            .map(|&(world, tasks)| (300 + world, tasks as i64))
+            .collect();
+        assert_eq!(shown(&rsp.items), expected);
+        for (&(world, tasks), before) in worlds.iter().zip(before) {
+            assert_eq!(rig.balance(300 + world).await, before + tasks as i64);
+        }
+        assert_eq!(rig.balance(125).await, stones, "no prayer stone");
+    }
+}
+
+/// Finishes `n` tasks of a world, after the first `done`, without claiming them.
+async fn finish_tasks_after(rig: &Rig, world: u32, done: usize, n: usize) -> Vec<u32> {
+    let catalog = &rig.catalog.0;
+    let ids: Vec<_> = star_tree_tasks(catalog)
+        .into_iter()
+        .map(|task| task.0)
+        .filter(|&id| catalog.star_task_symbol(id) == Some(300 + world))
+        .skip(done)
+        .take(n)
+        .collect();
+    assert_eq!(ids.len(), n);
+    let mut tx = rig.store.begin().await.unwrap();
+    for &achieve_id in &ids {
+        let row = AchieveRow {
+            achieve_id,
+            count: u64::from(catalog.achieve_count_param(achieve_id)),
+            finished: true,
+            finish_time: 1,
+            rewarded: false,
+        };
+        tx.upsert_achieve(PLAYER, &row).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    ids
+}
+
+fn page_nodes(catalog: &lh_catalog::Catalog, page: u32) -> Vec<u32> {
+    (1..200)
+        .filter(|&box_id| catalog.star_node_rewards(page, box_id).is_some())
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires pinned CN catalog"]
+async fn a_finished_page_pays_the_ten_tickets_it_shows() {
+    let rig = Rig::new(load_cn_catalog(), 1_793_500_000_000, 904).await;
+    let catalog = &rig.catalog.0;
+    let nodes = page_nodes(catalog, 1);
+    assert_eq!(nodes.len(), catalog.star_page_size(1).unwrap());
+    for (active, tickets) in [(&nodes[..1], 0), (&nodes[1..], 0), (&nodes[..], 10)] {
+        let mut tx = rig.store.begin().await.unwrap();
+        let page = BadgePageRow {
+            page_id: 1,
+            is_rewarded: false,
+            active_box_ids: active.to_vec(),
+        };
+        tx.save_badge_page(PLAYER, &page).await.unwrap();
+        tx.commit().await.unwrap();
+        let before = (rig.balance(110).await, rig.balance(125).await);
+        let out = rig
+            .run(
+                AbilitySystems,
+                1,
+                cmd::ABILITY_BADGE_PAGE_REWARD_REQ,
+                &format!("core-{}", active.len()),
+                &pb::AbilityBadgePageRewardReq { page: 1 },
+            )
+            .await;
+        assert_eq!(
+            out.reply.status == OK,
+            tickets > 0,
+            "{} nodes",
+            active.len()
+        );
+        let rsp = pb::AbilityBadgePageRewardRsp::decode(&*out.reply.payload).unwrap();
+        let expected: &[_] = if tickets > 0 { &[(110, tickets)] } else { &[] };
+        assert_eq!(shown(&rsp.items), expected);
+        assert_eq!(rig.balance(110).await, before.0 + tickets);
+        assert_eq!(rig.balance(125).await, before.1, "no prayer stone");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires pinned CN catalog"]
+async fn what_older_versions_left_out_is_given_once() {
+    let rig = Rig::new(load_cn_catalog(), 1_793_500_000_000, 905).await;
+    let catalog = &rig.catalog.0;
+    let first = finish_tasks_after(&rig, 1, 0, 5).await;
+    let second = finish_tasks_after(&rig, 2, 0, 1).await;
+    // Claimed the way W6.2.1 recorded it: three at once, then one by one. The fifth is unclaimed.
+    let mut tx = rig.store.begin().await.unwrap();
+    for (key, ids) in [
+        ("old-1", &first[..3]),
+        ("old-2", &first[3..4]),
+        ("old-3", &second[..]),
+    ] {
+        let payload = pb::AbilityBadgeAchieveRewardReq {
+            achieve_ids: ids.to_vec(),
+        }
+        .encode_to_vec();
+        let _ = tx
+            .claim(PLAYER, key, "badge_achieve_reward", &payload)
+            .await
+            .unwrap();
+        for &id in ids {
+            assert!(tx.claim_badge_achieve(PLAYER, id).await.unwrap());
+            tx.mark_achieve_rewarded(PLAYER, id).await.unwrap();
+        }
+    }
+    for (page, all) in [(1, true), (2, false)] {
+        let mut active_box_ids = page_nodes(catalog, page);
+        active_box_ids.truncate(if all { usize::MAX } else { 1 });
+        let row = BadgePageRow {
+            page_id: page,
+            is_rewarded: true,
+            active_box_ids,
+        };
+        tx.save_badge_page(PLAYER, &row).await.unwrap();
+        let payload = pb::AbilityBadgePageRewardReq { page }.encode_to_vec();
+        let _ = tx
+            .claim(
+                PLAYER,
+                &format!("old-page-{page}"),
+                "badge_page_reward",
+                &payload,
+            )
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let owed = || async {
+        let mut tx = rig.store.begin().await.unwrap();
+        let owed = lh_application::star_tree::give_owed_rewards(&mut tx, catalog, PLAYER)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        owed
+    };
+    let held = |item| rig.balance(item);
+    let before = (
+        held(301).await,
+        held(302).await,
+        held(110).await,
+        held(125).await,
+    );
+    assert_eq!(
+        owed().await,
+        BTreeMap::from([(110, 10), (301, 4), (302, 1)])
+    );
+    assert_eq!(
+        owed().await,
+        BTreeMap::new(),
+        "the next login gives nothing"
+    );
+    assert_eq!(
+        (
+            held(301).await,
+            held(302).await,
+            held(110).await,
+            held(125).await
+        ),
+        (before.0 + 4, before.1 + 1, before.2 + 10, before.3)
+    );
+    // What this version pays is not owed.
+    let out = rig
+        .run(
+            AbilitySystems,
+            1,
+            cmd::ABILITY_BADGE_ACHIEVE_REWARD_REQ,
+            "new",
+            &pb::AbilityBadgeAchieveRewardReq {
+                achieve_ids: vec![first[4]],
+            },
+        )
+        .await;
+    assert_eq!(out.reply.status, OK);
+    assert_eq!(held(301).await, before.0 + 5);
+    assert_eq!(owed().await, BTreeMap::new());
+}
+
+/// In the owner's save every claimed task, and the symbol quest 100031 gives, is a symbol spent or
+/// still held. So each task paid exactly one, of its own world.
+#[tokio::test]
+#[ignore = "requires LH_TEST_CN_CATALOG and LH_TEST_CANONICAL_SAVE"]
+async fn the_original_server_paid_one_symbol_a_task() {
+    let catalog = load_cn_catalog().0;
+    let dir = tempfile::tempdir().unwrap();
+    let copy = dir.path().join("canonical.sqlite3");
+    std::fs::copy(std::env::var_os("LH_TEST_CANONICAL_SAVE").unwrap(), &copy).unwrap();
+    let store = SqliteStore::open(&copy, 4).await.unwrap();
+    let player = PlayerId(8_150_155);
+    let Reply::AbilityBadgeListRsp(list) =
+        lh_application::boot::read(&store, &catalog, player, Query::Badges(0))
+            .await
+            .unwrap()
+    else {
+        panic!("wrong reply")
+    };
+    let mut paid = BTreeMap::<u32, i64>::from([(301, 1)]);
+    for &task in &list.ability_badge_reward_achieve_ids {
+        *paid
+            .entry(catalog.star_task_symbol(task).unwrap())
+            .or_default() += 1;
+    }
+    assert_eq!(paid.len(), 8);
+    let mut used = BTreeMap::<u32, i64>::new();
+    for page in &list.ability_badge_pages {
+        for &node in &page.active_box_ids {
+            let node = catalog.moonstone_box_entry(page.page, node).unwrap();
+            *used.entry(node.cost_item_id).or_default() += i64::from(node.cost_count);
+        }
+        assert_eq!(
+            page.is_reward,
+            page.active_box_ids.len() == catalog.star_page_size(page.page).unwrap(),
+            "page {}",
+            page.page
+        );
+    }
+    for (&symbol, used) in &mut used {
+        *used += store
+            .read_test_stackable_balance(player, symbol)
+            .await
+            .unwrap();
+    }
+    assert_eq!(paid, used);
+    let mut tx = store.begin().await.unwrap();
+    let owed = lh_application::star_tree::give_owed_rewards(&mut tx, &catalog, player)
+        .await
+        .unwrap();
+    assert_eq!(owed, BTreeMap::new(), "an imported save is owed nothing");
+    tx.rollback().await.unwrap();
     store.close().await;
 }

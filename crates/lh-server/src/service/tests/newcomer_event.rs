@@ -9,7 +9,7 @@ use lh_application::{
         ability_systems::AbilitySystems,
         character_and_equipment::{CharacterAndEquipment, CharacterEquipmentRepository},
         economy_and_inventory::EconomyAndInventory,
-        events_and_activities::EventsAndActivities,
+        events_and_activities::{ActivitiesRepository, ActivityStateRow, EventsAndActivities},
         fashion_and_appearance::FashionAndAppearance,
         item_ops::{BatchInventoryRepository, NewGear, grant_items},
         life_and_crafting::LifeAndCrafting,
@@ -499,6 +499,85 @@ async fn newcomer_tasks_follow_the_real_requests() {
         )
         .await;
     assert_ne!(again.reply.status, OK);
+}
+
+/// The client shows a milestone as claimed when its bit is set in `reward_id`.
+#[tokio::test]
+#[ignore = "requires pinned CN catalog"]
+async fn a_milestone_marks_only_the_claimed_ones() {
+    let rig = new_rig().await;
+    let mut tx = rig.store.begin().await.unwrap();
+    grant_items(&mut tx, &rig.catalog.0, PLAYER, &[(6001, 105)])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let mut claimed = 0;
+    for param in [1, 4, 2, 7, 3, 6, 5] {
+        let out = rig
+            .run(
+                EventsAndActivities,
+                1,
+                cmd::ACTIVITY_QUEST_REWARD_REQ,
+                &format!("milestone-{param}"),
+                &pb::ActivityQuestRewardReq {
+                    activity_id: 1001,
+                    param,
+                    is_progress: true,
+                },
+            )
+            .await;
+        assert_eq!(out.reply.status, OK, "{param}");
+        claimed |= 1 << param;
+        let rsp = pb::ActivityQuestRewardRsp::decode(&*out.reply.payload).unwrap();
+        assert_eq!(rsp.reward_id, claimed, "{param}");
+        assert!(!rsp.rewards.is_empty());
+        for notice in &out.notices {
+            if notice.msg_id == cmd::ACTIVITY_QUEST_DATA_NOTICE {
+                let data = pb::ActivityQuestDataNotice::decode(&*notice.payload).unwrap();
+                assert!(data.info.iter().all(|q| q.progress_reward == claimed));
+            }
+        }
+    }
+}
+
+/// The client shows a claimed task as claimed only when its count is full, so a login sends it too,
+/// even when what it counted is gone by then.
+#[tokio::test]
+#[ignore = "requires pinned CN catalog"]
+async fn a_claimed_task_still_reads_as_claimed_after_the_next_login() {
+    use lh_application::handlers::events_and_activities::collect_activity_achieves_tx;
+    let rig = new_rig().await;
+    let now = lh_catalog::parse_cn_datetime("2026-11-01 12:00:00").unwrap();
+    let mut tx = rig.store.begin().await.unwrap();
+    for claimed in [80_100_101, 80_100_701] {
+        tx.save_activity_tx(
+            PLAYER,
+            &ActivityStateRow {
+                activity_id: 1001,
+                sub_key: format!("quest:{claimed}"),
+                progress: 1,
+                claimed: true,
+                data_json: "{}".into(),
+                updated_at: now,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let sent = collect_activity_achieves_tx(&mut tx, &rig.catalog.0, PLAYER, now, now)
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
+    let count = |id| {
+        sent.iter()
+            .find(|task| task.achieve_id == id)
+            .map_or(0, |task| task.count)
+    };
+    for claimed in [80_100_101, 80_100_701] {
+        let goal = u64::from(rig.catalog.0.achieve_count_param(claimed));
+        assert!(goal > 0 && count(claimed) >= goal, "{claimed}");
+    }
+    assert_eq!(count(80_100_706), 0, "not done and not claimed");
 }
 
 #[tokio::test]
