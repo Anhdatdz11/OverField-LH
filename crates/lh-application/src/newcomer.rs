@@ -136,6 +136,23 @@ pub fn guide_battle_chest(catalog: &Catalog, reward_id: u32) -> Option<u32> {
     chests.get(place).copied()
 }
 
+/// The reward table of each chest in the guide space: the two that stand there, then the two gift
+/// boxes the battles drop. They give 10 gold, 10 star stones, 100 gold and 1,000 gold.
+///
+/// Source: `Reward.world_level_pool` holds these four tables and nothing in the game data says which
+/// chest uses which. The project owner's screenshots of the original service (IMG_8814, 8816 and
+/// 8818) show the first three amounts, and the owner confirmed the last one against the original
+/// service on 2027-01-02.
+pub fn guide_chest_pool(box_id: u32) -> Option<u32> {
+    Some(match box_id {
+        30_001 => 1_502_010,
+        30_002 => 1_502_020,
+        3_001 => 1_503_010,
+        3_002 => 1_503_020,
+        _ => return None,
+    })
+}
+
 /// The last quest of one story of a chapter. Chapters count from zero, which is the prologue.
 fn story_final_quest(
     catalog: &Catalog,
@@ -382,6 +399,19 @@ mod tests {
         assert_eq!(
             [1_000, 1_001, 1_002].map(|id| guide_battle_chest(&catalog, id)),
             [None, Some(3_001), Some(3_002)]
+        );
+        assert_eq!(
+            [30_001, 30_002, 3_001, 3_002].map(|id| {
+                let pool = catalog.reward_reference(guide_chest_pool(id).unwrap());
+                let specs = catalog.reward_specs(pool, 1).unwrap();
+                assert_eq!(specs.len(), 1);
+                (specs[0].item_id, specs[0].amount(0))
+            }),
+            [(101, 10), (102, 10), (101, 100), (101, 1_000)]
+        );
+        assert_eq!(
+            catalog.scene_treasure_boxes(GUIDE_SCENE_ID),
+            Some(vec![(0, 30_001), (1, 30_002)])
         );
         assert_eq!(
             story_unlocks(&catalog)

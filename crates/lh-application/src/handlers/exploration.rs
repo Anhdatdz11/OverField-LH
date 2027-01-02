@@ -814,11 +814,11 @@ pub(super) async fn stage_world_box(
                 (pool, rule, items)
             } else if source.kind == WorldRewardKind::Riddle {
                 let unlocked = tx.load_unlocked_item_ids(player).await?;
-                let items = catalog.world_chest_loot_with_modifiers(
+                let items = catalog.world_chest_loot(
                     room.scene_id,
                     index,
                     source.box_id,
-                    false,
+                    lv,
                     level,
                     seed,
                     &unlocked,
@@ -830,13 +830,14 @@ pub(super) async fn stage_world_box(
             }
         } else {
             let unlocked = tx.load_unlocked_item_ids(player).await?;
+            let (lv, _) = tx.player_level_and_exp(player).await?;
             // Dynamic world boxes (Challenge/Flag/Riddle quota fallback) use neutral modifiers
             // and never read NormalChest (L-01) daily open counters.
-            let items = catalog.world_chest_loot_with_modifiers(
+            let items = catalog.world_chest_loot(
                 room.scene_id,
                 index,
                 source.box_id,
-                false,
+                lv,
                 level,
                 seed,
                 &unlocked,
@@ -2092,7 +2093,14 @@ where
             let (min_lv, max_lv) = ctx.catalog.world_level_gear_range(world_level);
             let mut rolled_items: Option<Vec<(u32, u32)>> = None;
             let mut immediate = false;
-            if let Some(reward_id) = u32_field(row, "relate_i_d")
+            if let Some(pool) = crate::newcomer::guide_chest_pool(box_id) {
+                // The chest table marks these like a hidden chest, but what they hold is fixed.
+                rolled_items = Some(
+                    resolve_reward(&mut tx, ctx.catalog, ctx.player, pool, player_lv)
+                        .await?
+                        .ok_or(StoreError::MissingConfig)?,
+                );
+            } else if let Some(reward_id) = u32_field(row, "relate_i_d")
                 .or_else(|| u32_field(row, "reward_i_d"))
                 .filter(|&id| id != 0)
                 && let Some(items) =
@@ -2141,11 +2149,11 @@ where
                 )
                 .await?;
                 let unlocked = tx.load_unlocked_item_ids(ctx.player).await?;
-                let items = ctx.catalog.world_chest_loot_with_modifiers(
+                let items = ctx.catalog.world_chest_loot(
                     scope_id,
                     box_index,
                     box_id,
-                    refresh == 0,
+                    player_lv,
                     world_level,
                     seed,
                     &unlocked,

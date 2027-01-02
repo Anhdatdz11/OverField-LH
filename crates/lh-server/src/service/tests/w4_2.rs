@@ -465,6 +465,7 @@ async fn w4_2_dungeon_multi_triple_grant_coin_chest_task_star_and_late_kill() {
         )
         .await;
     assert_eq!(fin_41110.status, OK);
+    assert!(fin_41110.rewards.is_empty(), "the win itself pays nothing");
     assert!(
         !fin_41110.dungeon_data.unwrap().all_task_finished,
         "must not blindly set all_task_finished=true when coin quest achieve is incomplete"
@@ -499,6 +500,50 @@ async fn w4_2_dungeon_multi_triple_grant_coin_chest_task_star_and_late_kill() {
         )
         .await;
     assert_eq!(unlocked_task_rw.status, OK);
+    assert!(!unlocked_task_rw.rewards.is_empty());
+    let _ = w3_5_drain(&mut client).await;
+
+    // The dungeon can be played again, but its reward came once (project owner, 02/01/2027).
+    let again: pb::DungeonRepeatEnterRsp = client
+        .rpc(
+            cmd::DUNGEON_REPEAT_ENTER_REQ,
+            cmd::DUNGEON_REPEAT_ENTER_RSP,
+            pb::DungeonRepeatEnterReq {
+                char1: 101,
+                ..Default::default()
+            },
+        )
+        .await;
+    assert_eq!(again.status, OK);
+    let _ = w3_5_drain(&mut client).await;
+    let fin_again: pb::DungeonFinishRsp = client
+        .rpc(
+            cmd::DUNGEON_FINISH_REQ,
+            cmd::DUNGEON_FINISH_RSP,
+            pb::DungeonFinishReq {},
+        )
+        .await;
+    assert_eq!(fin_again.status, OK);
+    assert!(fin_again.rewards.is_empty());
+    assert_eq!(fin_again.dungeon_data.unwrap().finish_times, 2);
+    let _ = w3_5_drain(&mut client).await;
+    let second_task_rw: pb::DungeonTaskFinishRewardRsp = client
+        .rpc(
+            cmd::DUNGEON_TASK_FINISH_REWARD_REQ,
+            cmd::DUNGEON_TASK_FINISH_REWARD_RSP,
+            pb::DungeonTaskFinishRewardReq { dungeon_id: 41110 },
+        )
+        .await;
+    assert_ne!(second_task_rw.status, OK);
+    // No dungeon of the data has a reward for its stars, so asking for one brings nothing.
+    let star_rw: pb::DungeonStarRewardRsp = client
+        .rpc(
+            cmd::DUNGEON_STAR_REWARD_REQ,
+            cmd::DUNGEON_STAR_REWARD_RSP,
+            pb::DungeonStarRewardReq { dungeon_id: 41110 },
+        )
+        .await;
+    assert!(star_rw.rewards.is_empty());
 
     drop(client);
     shutdown.cancel();

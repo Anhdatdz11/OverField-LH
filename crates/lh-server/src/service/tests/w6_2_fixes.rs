@@ -605,3 +605,60 @@ async fn only_the_limited_character_starts_the_count_again() {
     assert!(lost > 0 && won > 0, "lost {lost}, won {won}");
     assert!(longest < 70);
 }
+
+/// Chests of the world follow `Reward.world_level_pool`, with the five mixes of gear the project owner
+/// chose on 02/01/2027, in every world and at every world level.
+#[test]
+#[ignore = "requires pinned CN catalog"]
+fn world_chests_follow_the_game_tables() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let catalog = load_cn_catalog().0;
+    let listed: BTreeSet<u64> = catalog
+        .rows("Reward", "reward_item_pool")
+        .iter()
+        .filter(|row| {
+            let id = row["i_d"].as_u64().unwrap();
+            matches!(id, 1_000_001 | 1_000_011 | 1_000_041 | 1_010_103)
+                || (1_020_100..1_020_400).contains(&id)
+                || (1_520_300..1_520_400).contains(&id)
+        })
+        .flat_map(|row| row["reward_item_pool_group"].as_array().unwrap())
+        .map(|item| item["item_i_d"].as_u64().unwrap())
+        .collect();
+    for scene in [1, 2, 3, 4, 5, 6, 1001, 1002, 1003] {
+        for world_level in 0..=6 {
+            let mut mixes = BTreeMap::new();
+            for seed in 0..150 {
+                let loot = catalog.world_chest_loot(
+                    scene,
+                    seed as u32 % 50,
+                    10_101,
+                    1 + seed as u32 % 50,
+                    world_level,
+                    seed,
+                    &BTreeSet::new(),
+                    Default::default(),
+                );
+                let (mut armor, mut weapons, mut gold, mut drinks) = (0, 0, 0, 0);
+                for &(id, count) in &loot {
+                    assert!(listed.contains(&u64::from(id)), "{id} is in no table");
+                    match catalog.item_tag(id) {
+                        Some(2) => weapons += count,
+                        Some(3) => armor += count,
+                        Some(19) => drinks += count,
+                        _ if id == 101 => gold += count,
+                        _ => assert!(count <= 9, "{id} x{count}"),
+                    }
+                    if matches!(catalog.item_tag(id), Some(2 | 3)) && world_level < 2 {
+                        assert!(catalog.item_quality(id).unwrap_or(0) <= 1);
+                    }
+                }
+                assert!((10..=90).contains(&gold) && (1..=5).contains(&drinks));
+                *mixes.entry((armor, weapons)).or_insert(0) += 1;
+            }
+            let kinds: Vec<_> = mixes.keys().copied().collect();
+            assert_eq!(kinds, [(0, 1), (1, 0), (1, 1), (2, 0), (2, 1)]);
+            assert!(mixes.values().all(|&n| n >= 12), "{scene}: {mixes:?}");
+        }
+    }
+}

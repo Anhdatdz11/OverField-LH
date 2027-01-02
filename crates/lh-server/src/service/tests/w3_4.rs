@@ -687,7 +687,7 @@ async fn w3_4_chest_rng_4h_reset_first_open_dr_monster_drops_and_hidden_stones()
         Some(14_400)
     );
 
-    // Verify WL quality weight curve, first-open +30%/+15% & DR floor [SUY ĐOÁN], Gold 100..=700, toy 0..=3.
+    // Verify WL quality weight curve, first-open +30%/+15% & DR floor [SUY ĐOÁN], gold of the table, toy 0..=3.
     let w_wl1 = lh_catalog::Catalog::world_chest_quality_weights(1, ChestLootModifiers::default());
     assert_eq!((w_wl1[2], w_wl1[3], w_wl1[4]), (0, 0, 0));
     let w_wl5_base =
@@ -719,11 +719,11 @@ async fn w3_4_chest_rng_4h_reset_first_open_dr_monster_drops_and_hidden_stones()
         );
     }
     let tired = |seed| {
-        let items = catalog.0.world_chest_loot_with_modifiers(
+        let items = catalog.0.world_chest_loot(
             1,
             0,
             10101,
-            false,
+            1,
             1,
             seed,
             &BTreeSet::from([1_101_101_u32]),
@@ -733,7 +733,7 @@ async fn w3_4_chest_rng_4h_reset_first_open_dr_monster_drops_and_hidden_stones()
             },
         );
         let gold = items.iter().find(|item| item.0 == 101).unwrap().1;
-        assert!((10..=70).contains(&gold), "gold {gold}");
+        assert!((1..=9).contains(&gold), "gold {gold}");
         items.iter().any(|item| item.0 == 1_101_101)
     };
     let gear = (0..400).filter(|&seed| tired(seed)).count();
@@ -744,15 +744,22 @@ async fn w3_4_chest_rng_4h_reset_first_open_dr_monster_drops_and_hidden_stones()
     let unlocked = BTreeSet::from([1_101_101_u32]);
     let mut toy_counts = [0_u32; 4];
     for seed in 1..=200_u64 {
-        let items = catalog
-            .0
-            .world_chest_loot_for_unlocked(1, 0, 10101, false, 1, seed, &unlocked);
+        let items = catalog.0.world_chest_loot(
+            1,
+            0,
+            10101,
+            1,
+            1,
+            seed,
+            &unlocked,
+            ChestLootModifiers::default(),
+        );
         let gold: u32 = items
             .iter()
             .filter(|&&(id, _)| id == 101)
             .map(|&(_, c)| c)
             .sum();
-        assert!((100..=700).contains(&gold), "gold {gold} out of 100..=700");
+        assert!((10..=90).contains(&gold), "gold {gold}");
         let toys: usize = items
             .iter()
             .filter(|&&(id, _)| id == 2070)

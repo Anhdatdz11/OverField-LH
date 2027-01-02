@@ -198,6 +198,7 @@ pub(super) fn batch4_5_catalog(root: &Path) -> VerifiedCatalog {
                         "i_d": 4001, "need_player_level": 1, "use_character_max_number": 3,
                         "is_can_sweep": true, "new_consumption_mode": 1,
                         "item_i_d": 11, "item_num": 10, "reward_i_d": 201, "show_reward_i_d": 201,
+                        "star_reward_i_d": 201,
                         "star_timer1": 60, "star_timer2": 120, "star_timer3": 180,
                         "dengeon_quest_i_d": 1
                     },
@@ -915,7 +916,7 @@ async fn batch4_combat_dungeon_abyss_bossrush_and_online_rejections() {
         )
         .await;
     assert_eq!(fin.status, OK);
-    assert_eq!(client.next().await.msg_id(), cmd::PACK_NOTICE);
+    // A win pays nothing by itself: the two buttons below do.
     assert_eq!(client.next().await.msg_id(), cmd::ACHIEVE_NOTICE);
     assert_eq!(client.next().await.msg_id(), cmd::ACHIEVE_FINISH_NOTICE);
 
@@ -1433,6 +1434,79 @@ async fn batch4_combat_dungeon_abyss_bossrush_and_online_rejections() {
     reopened.close().await;
 }
 
+/// Gives a small catalog the tables of the common chests, in the shape of the game's own: gold, two pools
+/// of armor, one of weapons and three of materials, filled from the items the catalog already has.
+/// Gear needs to have been owned before, so each test decides what its chests can hold.
+pub(super) fn add_world_chests(cat_dir: &Path, files: &mut serde_json::Map<String, Value>) {
+    let read = |rel: &str| -> Value {
+        fs::read(cat_dir.join(rel))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_else(|| json!({}))
+    };
+    let items = read("data/Item.json");
+    let of_tag = |tag: u64, owned: bool| -> Vec<Value> {
+        items["item"]["datas"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|item| item["new_bag_item_tag"] == tag)
+            .map(|item| {
+                let id = &item["i_d"];
+                let mut spec = json!({"item_i_d": id, "item_min_count": 1, "item_max_count": 1});
+                if owned {
+                    spec["need_items"] = json!([id]);
+                }
+                spec
+            })
+            .collect()
+    };
+    let gold: Vec<Value> = (1..=9)
+        .map(|n| json!({"item_i_d": 101, "item_min_count": n * 10, "item_max_count": n * 10}))
+        .collect();
+    let mut reward = read("data/Reward.json");
+    let mut push = |table: &str, row: Value| {
+        let rows = &mut reward[table]["datas"];
+        if rows.is_null() {
+            *rows = json!([]);
+        }
+        rows.as_array_mut().unwrap().push(row);
+    };
+    for (id, pool) in [
+        (990_001, gold),
+        (990_002, of_tag(3, true)),
+        (990_003, of_tag(2, true)),
+        (990_004, of_tag(8, false)),
+    ] {
+        push(
+            "reward_item_pool",
+            json!({"i_d": id, "reward_item_pool_group": pool}),
+        );
+    }
+    let links = [
+        990_001, 990_002, 990_002, 990_003, 990_004, 990_004, 990_004,
+    ]
+    .map(|id| json!({"reward_pool_group_i_d": id}));
+    push(
+        "reward_pool",
+        json!({"i_d": 990_000, "reward_pool_group": links}),
+    );
+    for id in [
+        1_012_010, 1_022_010, 1_032_010, 1_042_010, 1_052_010, 1_512_010, 1_522_010,
+    ] {
+        push(
+            "world_level_pool",
+            json!({"i_d": id, "world_level_pool_group": [{"pool_i_d": 990_000}]}),
+        );
+    }
+    let bytes = serde_json::to_vec(&reward).unwrap();
+    fs::write(cat_dir.join("data/Reward.json"), &bytes).unwrap();
+    files.insert(
+        "data/Reward.json".to_owned(),
+        json!({ "bytes": bytes.len(), "sha256": sha256(&bytes) }),
+    );
+}
+
 pub(super) fn build_exploration_test_catalog(
     dir: &Path,
     name: &str,
@@ -1468,6 +1542,7 @@ pub(super) fn build_exploration_test_catalog(
             json!({ "bytes": bytes.len(), "sha256": sha256(&bytes) }),
         );
     }
+    add_world_chests(&cat_dir, files);
     manifest["file_count"] = json!(files.len());
     let mbytes = serde_json::to_vec(&manifest).unwrap();
     fs::write(cat_dir.join(MANIFEST), &mbytes).unwrap();
@@ -1488,6 +1563,9 @@ async fn world_chest_modal_single_pick_pick_all_and_temp_pack_relog_persistence(
             .unwrap();
         tx.commit().await.unwrap();
     }
+    let chests: Vec<Value> = (0..20)
+        .map(|index| json!({"Index": index, "ID": 151001}))
+        .collect();
     let entries = vec![
         (
             "data/GlobalConfig.json",
@@ -1563,7 +1641,7 @@ async fn world_chest_modal_single_pick_pick_all_and_temp_pack_relog_persistence(
             "data/ScenesConfigAsset.json",
             json!({"Scenes": [
                 {"ID": 9999, "Born": [{"Position": {"x": 0, "y": 0, "z": 0}}]},
-                {"ID": 1001, "Born": [{"Position": {"x": 0, "y": 0, "z": 0}}], "CollectionTreasureInfos": [{"Index": 0, "ID": 151001}]}
+                {"ID": 1001, "Born": [{"Position": {"x": 0, "y": 0, "z": 0}}], "CollectionTreasureInfos": chests}
             ]}),
         ),
     ];
@@ -1591,18 +1669,26 @@ async fn world_chest_modal_single_pick_pick_all_and_temp_pack_relog_persistence(
     );
 
     // 1. Open chest -> modal loot (TempStorageArea=2), NO PackNotice yet
-    let opened: pb::TreasureBoxOpenRsp = client
-        .rpc(
-            cmd::TREASURE_BOX_OPEN_REQ,
-            cmd::TREASURE_BOX_OPEN_RSP,
-            pb::TreasureBoxOpenReq {
-                loc_type: 0,
-                box_type: 0,
-                treasure_box_index: 0,
-            },
-        )
-        .await;
-    assert_eq!(opened.status, OK);
+    // A chest may hold no weapon, and this test needs one: take the first that does.
+    let mut index = 0;
+    let opened = loop {
+        let opened: pb::TreasureBoxOpenRsp = client
+            .rpc(
+                cmd::TREASURE_BOX_OPEN_REQ,
+                cmd::TREASURE_BOX_OPEN_RSP,
+                pb::TreasureBoxOpenReq {
+                    loc_type: 0,
+                    box_type: 0,
+                    treasure_box_index: index,
+                },
+            )
+            .await;
+        assert_eq!(opened.status, OK);
+        if opened.items[0].main_item.as_ref().unwrap().item_id == 1101301 {
+            break opened;
+        }
+        index += 1;
+    };
     let total = opened.items.len();
     assert!(
         (2..=3).contains(&total),
@@ -1615,7 +1701,6 @@ async fn world_chest_modal_single_pick_pick_all_and_temp_pack_relog_persistence(
             .iter()
             .all(|d| d.pack_type == pb::item_detail::PackType::TempStorageArea as i32)
     );
-    assert_eq!(opened.items[0].main_item.as_ref().unwrap().item_id, 1101301);
 
     // 2. Single 拾取 (pick_index = 0, weapon) -> routes to TempPack (1)
     let pick0: pb::TreasureBoxPickupRsp = client
@@ -1625,7 +1710,7 @@ async fn world_chest_modal_single_pick_pick_all_and_temp_pack_relog_persistence(
             pb::TreasureBoxPickupReq {
                 loc_type: 0,
                 box_type: 0,
-                box_index: 0,
+                box_index: index,
                 pick_index: 0,
             },
         )
@@ -1659,7 +1744,8 @@ async fn world_chest_modal_single_pick_pick_all_and_temp_pack_relog_persistence(
         .await;
     assert_eq!(enter2.status, OK);
     let scene_notice: pb::SceneDataNotice = client.next().await.decode_message().unwrap();
-    let tbox = &scene_notice.data.unwrap().treasure_boxes[0];
+    let boxes = scene_notice.data.unwrap().treasure_boxes;
+    let tbox = boxes.iter().find(|b| b.index == index).unwrap();
     assert_eq!(tbox.state, pb::TreasureBoxState::Close as i32);
     assert_eq!(tbox.rewards.len(), total - 1);
     assert_eq!(
@@ -1675,7 +1761,7 @@ async fn world_chest_modal_single_pick_pick_all_and_temp_pack_relog_persistence(
             pb::TreasureBoxPickupReq {
                 loc_type: 0,
                 box_type: 0,
-                box_index: 0,
+                box_index: index,
                 pick_index: -1,
             },
         )
@@ -3678,7 +3764,6 @@ async fn abyss_enter_spawn_exit_and_clear_progression_survives_reopen() {
     let fin_d = fin.dungeon_data.expect("missing dungeon_data on finish");
     assert_eq!(fin_d.finish_times, 1);
     assert!(fin_d.last_finish_time > 1_000_000_000);
-    assert_eq!(client.next().await.msg_id(), cmd::PACK_NOTICE);
     let counter = client.next().await;
     assert_eq!(counter.msg_id(), cmd::ACHIEVE_NOTICE);
     let counter: pb::AchieveNotice = counter.decode_message().unwrap();
@@ -4389,14 +4474,15 @@ fn pinned_cn_nov25_world_parity_chests_flags_and_collections() {
     let mut saw_armor_substats = false;
     let unlocked = BTreeSet::from([1_101_401_u32, 2_115_001]);
     for seed in 1_u64..=200 {
-        let loot = catalog.world_chest_loot_for_unlocked(
+        let loot = catalog.world_chest_loot(
             5,
             (seed % 400) as u32,
             105_001,
-            false,
+            50,
             5,
             seed.wrapping_mul(0x9E37_79B9_7F4A_7C15),
             &unlocked,
+            lh_catalog::ChestLootModifiers::default(),
         );
         for (item_id, _) in loot {
             match catalog.item_tag(item_id) {
@@ -5258,7 +5344,6 @@ async fn world_parity2_challenge_chest_quest_chairs_garden_isolation_archaeology
         )
         .await;
     assert_eq!(d_fin.status, OK);
-    assert_eq!(client.next().await.msg_id(), cmd::PACK_NOTICE);
 
     let d_open: pb::TreasureBoxOpenRsp = client
         .rpc(
@@ -5321,7 +5406,6 @@ async fn world_parity2_challenge_chest_quest_chairs_garden_isolation_archaeology
         )
         .await;
     assert_eq!(d_fin2.status, OK);
-    assert_eq!(client.next().await.msg_id(), cmd::PACK_NOTICE);
     let d_open2: pb::TreasureBoxOpenRsp = client
         .rpc(
             cmd::TREASURE_BOX_OPEN_REQ,
@@ -5442,7 +5526,16 @@ fn pinned_cn_nov25_world_parity2_placeholders_challenges_and_training_dungeons()
         }
     }
     for seed in 1_u64..=1_000 {
-        for (iid, _) in catalog.world_chest_loot(5, (seed % 300) as u32, 105_001, false, 5, seed) {
+        for (iid, _) in catalog.world_chest_loot(
+            5,
+            (seed % 300) as u32,
+            105_001,
+            50,
+            5,
+            seed,
+            &BTreeSet::new(),
+            lh_catalog::ChestLootModifiers::default(),
+        ) {
             if catalog.item_tag(iid) == Some(2) {
                 assert!(
                     catalog.is_valid_drop_weapon(iid),
@@ -7030,7 +7123,6 @@ async fn w2c2_manual_dungeon_progress_and_unlock_reward_split() {
         )
         .await;
     assert_eq!(fin.status, OK);
-    assert_eq!(client.next().await.msg_id(), cmd::PACK_NOTICE);
 
     // player_manual_flags updated in same transaction and projected across 1861 / 1863.
     let mut tx = store.begin().await.unwrap();

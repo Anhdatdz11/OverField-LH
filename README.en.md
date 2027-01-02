@@ -10,7 +10,7 @@
 
 [Tiếng Việt](README.md) &nbsp;·&nbsp; **English**
 
-[![Milestone: W6.2.2](https://img.shields.io/badge/Milestone-W6.2.2-238636?style=flat-square)](CHANGELOG.md)
+[![Milestone: W6.2.3](https://img.shields.io/badge/Milestone-W6.2.3-238636?style=flat-square)](CHANGELOG.md)
 [![Rust: 1.98.1](https://img.shields.io/badge/Rust-1.98.1-CE422B?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Edition: 2024](https://img.shields.io/badge/Edition-2024-238636?style=flat-square)](Cargo.toml)
 ![SQLite: v3 schema](https://img.shields.io/badge/SQLite-v3%20schema-2776A8?style=flat-square&logo=sqlite&logoColor=white)
@@ -80,10 +80,12 @@ OverField-LH is a Rust server runtime designed to preserve the local play experi
 
 ## Current milestone
 
-**`W6.2.2` · January 1, 2027**
+**`W6.2.3` · January 2, 2027**
 
 More to discover and to play together:
 
+- **The four chests of the opening test** hold what they held in the original game.
+- **Chests of the world** follow the game's own reward tables, with random gear.
 - **The star trees and the newcomer event** give exactly the rewards the screen shows. What you missed in the star trees is given when you log in.
 - **Limited banners** count their guarantee as the game says: the limited one comes within 70 draws.
 - **Treasure maps** lead to a real place and give a reward.

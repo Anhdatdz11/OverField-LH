@@ -398,24 +398,13 @@ where
                     return Err(DomainError::AlreadyClaimed.into());
                 }
                 let now_secs = ctx.clock.unix_seconds();
-                // The catalog has no pool for these chests, so they hold what any normal chest of
-                // the first world level does.
-                let seed = getrandom::u64().unwrap_or(0) ^ u64::from(box_id);
-                let unlocked = tx.load_unlocked_item_ids(ctx.player).await?;
-                let loot = ctx.catalog.world_chest_loot_with_modifiers(
-                    ctx.room.scene_id,
-                    index,
-                    box_id,
-                    true,
-                    1,
-                    seed,
-                    &unlocked,
-                    lh_catalog::ChestLootModifiers {
-                        account_first_open: true,
-                        daily_first_open: false,
-                        daily_opens_so_far: 0,
-                    },
-                );
+                let seed = getrandom::u64().map_err(|_| StoreError::InvalidSceneRequest)?;
+                let pool =
+                    crate::newcomer::guide_chest_pool(box_id).ok_or(StoreError::MissingConfig)?;
+                let (level, _) = tx.player_level_and_exp(ctx.player).await?;
+                let loot = resolve_reward(&mut tx, ctx.catalog, ctx.player, pool, level)
+                    .await?
+                    .ok_or(StoreError::MissingConfig)?;
                 let (pending_items, max_quality) =
                     crate::handlers::exploration::build_pending_chest_items_with_profile(
                         ctx.catalog,
@@ -438,7 +427,7 @@ where
                             kind: crate::handlers::exploration::WorldRewardKind::Encounter,
                             source_id: req.reward_id,
                             box_id,
-                            pool: None,
+                            pool: Some(pool),
                             rule: crate::handlers::exploration::WorldLootRule::CatalogPoolV1,
                             seed,
                             channel_id: ctx.room.channel_id,

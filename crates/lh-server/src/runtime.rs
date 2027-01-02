@@ -153,9 +153,9 @@ pub async fn serve(config: ServeConfig) -> Result<()> {
         min_players_override.is_none_or(|n| n == 1),
         "only solo override 1 is supported"
     );
-    let listener = TcpListener::bind(config.bind).await?;
+    let listener = listen(config.bind).await?;
     let control = match config.control_bind {
-        Some(bind) => Some(TcpListener::bind(bind).await?),
+        Some(bind) => Some(listen(bind).await?),
         None => None,
     };
 
@@ -188,6 +188,13 @@ pub async fn serve(config: ServeConfig) -> Result<()> {
     let result = run_local(listener, control, &store, mode, shutdown).await;
     signal.abort();
     result
+}
+
+/// The caller (the Launcher) chooses the ports, so a taken one is an error that names it.
+async fn listen(addr: SocketAddr) -> Result<TcpListener> {
+    TcpListener::bind(addr)
+        .await
+        .with_context(|| format!("cannot listen on {addr}"))
 }
 
 fn validate_capture_state(catalog: &Catalog, capture: &CaptureState) -> Result<()> {

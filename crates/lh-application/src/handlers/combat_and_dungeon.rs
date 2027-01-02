@@ -1773,7 +1773,7 @@ where
         let cost_rule = ctx.catalog.dungeon_cost_rule(active.dungeon_id)?;
         let reward_rate = active.reward_rate.clamp(1, 3);
         let mut granted_pool: Option<u32> = None;
-        let mut grant = if cost_rule.trigger == ConsumptionTrigger::Success {
+        let grant = if cost_rule.trigger == ConsumptionTrigger::Success {
             let rule = ctx.catalog.dungeon_reward_rule(active.dungeon_id)?;
             let RewardSpec::Pool(pool_id) = rule.reward else {
                 return Err(rule
@@ -1883,43 +1883,8 @@ where
             tx.upsert_abyss_entry(ctx.player, &abyss).await?;
         }
 
-        if !matches!(
-            cost_rule.trigger,
-            ConsumptionTrigger::Success | ConsumptionTrigger::SpecifiedTreasure { .. }
-        ) && let Some(reward_id) = u32_field(d_row, "reward_i_d").filter(|&r| r != 0)
-        {
-            let fallback_rate =
-                if cost_rule.trigger == ConsumptionTrigger::Entry && cost_rule.cost.is_some() {
-                    reward_rate
-                } else {
-                    1
-                };
-            let (player_lv, _) = tx.player_level_and_exp(ctx.player).await?;
-            let mut merged_counts: BTreeMap<u32, u32> = BTreeMap::new();
-            let mut any_resolved = false;
-            for _ in 0..fallback_rate {
-                if let Some(items) =
-                    resolve_reward(&mut tx, ctx.catalog, ctx.player, reward_id, player_lv).await?
-                {
-                    any_resolved = true;
-                    for (item_id, count) in items {
-                        let entry = merged_counts.entry(item_id).or_insert(0);
-                        *entry = entry.saturating_add(count);
-                    }
-                }
-            }
-            if any_resolved {
-                let items: Vec<(u32, u32)> = merged_counts.into_iter().collect();
-                granted_pool = Some(reward_id);
-                grant = crate::handlers::item_ops::grant_items(
-                    &mut tx,
-                    ctx.catalog,
-                    ctx.player,
-                    &items,
-                )
-                .await?;
-            }
-        }
+        // A dungeon without a price pays nothing for the win itself: `reward_i_d` belongs to the button
+        // for finishing all of its tasks, see `handle_dungeon_reward`. It can be played again for free.
         active.phase = DungeonPhase::Cleared;
         active.dungeon_finish_granted_pool = granted_pool;
         tx.upsert_active_dungeon(ctx.player, &active, now_secs)
@@ -2100,12 +2065,15 @@ where
             d.star_reward = 1;
         }
         tx.upsert_dungeon(ctx.player, &d).await?;
-        let reward_id = if is_task {
-            u32_field(d_row, "show_reward_i_d").or_else(|| u32_field(d_row, "reward_i_d"))
+        // Source: the client. `UIMissionCardSystem` shows the button for all tasks when `rewardID` is
+        // set and has a separate `starRewardID`, which no dungeon of the data uses. Paid once per
+        // dungeon, confirmed by the project owner on 02/01/2027.
+        let field = if is_task {
+            "reward_i_d"
         } else {
-            u32_field(d_row, "reward_i_d")
-        }
-        .unwrap_or(0);
+            "star_reward_i_d"
+        };
+        let reward_id = u32_field(d_row, field).unwrap_or(0);
         if reward_id == 0 {
             return Ok((GrantOutcome::default(), Default::default()));
         }

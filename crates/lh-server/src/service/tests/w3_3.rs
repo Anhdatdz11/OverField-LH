@@ -1000,7 +1000,7 @@ async fn w3_3_loot_rules_normal_hidden_and_red_gift_wl_scaling() {
         .await;
     let _ = drain_until_idle(&mut client).await;
 
-    // 1. Normal chest: an unlocked weapon + entertainment 2070 + gold 101; never the locked weapon, a poster or fashion.
+    // 1. Normal chest: gold 101, at times an unlocked weapon or toys 2070; never the locked weapon, a poster or fashion.
     let normal: pb::TreasureBoxOpenRsp = client
         .rpc(
             cmd::TREASURE_BOX_OPEN_REQ,
@@ -1018,7 +1018,6 @@ async fn w3_3_loot_rules_normal_hidden_and_red_gift_wl_scaling() {
         .iter()
         .map(|d| d.main_item.as_ref().unwrap().item_id)
         .collect();
-    assert!(ids.contains(&1_101_101) || ids.contains(&1_103_406));
     assert!(ids.contains(&101));
     assert!(
         ids.iter()
@@ -1203,6 +1202,9 @@ async fn w3_3_loot_rules_normal_hidden_and_red_gift_wl_scaling() {
 
 #[tokio::test]
 async fn w3_3_temp_pack_full_1410_and_scene_9999_auto_flush() {
+    let chests: Vec<serde_json::Value> = (0..20)
+        .map(|index| json!({"Index": index, "ID": 10101}))
+        .collect();
     let (dir, store) = setup_batch4_5().await;
     {
         let mut tx = store.begin().await.unwrap();
@@ -1264,7 +1266,7 @@ async fn w3_3_temp_pack_full_1410_and_scene_9999_auto_flush() {
                 "data/ScenesConfigAsset.json",
                 json!({"Scenes": [
                     {"ID": 9999},
-                    {"ID": 1, "CollectionTreasureInfos": [{"Index": 0, "ID": 10101}]}
+                    {"ID": 1, "CollectionTreasureInfos": chests}
                 ]}),
             ),
         ],
@@ -1319,22 +1321,27 @@ async fn w3_3_temp_pack_full_1410_and_scene_9999_auto_flush() {
         tx.commit().await.unwrap();
     }
 
-    let opened: pb::TreasureBoxOpenRsp = client
-        .rpc(
-            cmd::TREASURE_BOX_OPEN_REQ,
-            cmd::TREASURE_BOX_OPEN_RSP,
-            pb::TreasureBoxOpenReq {
-                loc_type: 0,
-                box_type: 0,
-                treasure_box_index: 0,
-            },
-        )
-        .await;
-    assert!(
-        (2..=5).contains(&opened.items.len()),
-        "normal chest items={}",
-        opened.items.len()
-    );
+    // A chest may hold gold alone, which needs no slot: take the first with more.
+    let mut index = 0;
+    loop {
+        let opened: pb::TreasureBoxOpenRsp = client
+            .rpc(
+                cmd::TREASURE_BOX_OPEN_REQ,
+                cmd::TREASURE_BOX_OPEN_RSP,
+                pb::TreasureBoxOpenReq {
+                    loc_type: 0,
+                    box_type: 0,
+                    treasure_box_index: index,
+                },
+            )
+            .await;
+        assert_eq!(opened.status, OK);
+        assert!((1..=5).contains(&opened.items.len()));
+        if opened.items.len() > 1 {
+            break;
+        }
+        index += 1;
+    }
 
     // pickIndex = -1 must fail atomically with 1410 TempPackIsFull (0 partial commit!).
     let full_rsp: pb::TreasureBoxPickupRsp = client
@@ -1344,7 +1351,7 @@ async fn w3_3_temp_pack_full_1410_and_scene_9999_auto_flush() {
             pb::TreasureBoxPickupReq {
                 loc_type: 0,
                 box_type: 0,
-                box_index: 0,
+                box_index: index,
                 pick_index: -1,
             },
         )
@@ -1391,7 +1398,7 @@ async fn w3_3_temp_pack_full_1410_and_scene_9999_auto_flush() {
             pb::TreasureBoxPickupReq {
                 loc_type: 0,
                 box_type: 0,
-                box_index: 0,
+                box_index: index,
                 pick_index: 0,
             },
         )

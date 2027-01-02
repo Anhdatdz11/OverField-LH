@@ -10,7 +10,7 @@
 
 **Tiếng Việt** &nbsp;·&nbsp; [English](README.en.md)
 
-[![Milestone: W6.2.2](https://img.shields.io/badge/Milestone-W6.2.2-238636?style=flat-square)](CHANGELOG.md)
+[![Milestone: W6.2.3](https://img.shields.io/badge/Milestone-W6.2.3-238636?style=flat-square)](CHANGELOG.md)
 [![Rust: 1.98.1](https://img.shields.io/badge/Rust-1.98.1-CE422B?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Edition: 2024](https://img.shields.io/badge/Edition-2024-238636?style=flat-square)](Cargo.toml)
 ![SQLite: v3 schema](https://img.shields.io/badge/SQLite-v3%20schema-2776A8?style=flat-square&logo=sqlite&logoColor=white)
@@ -80,10 +80,12 @@ OverField-LH là một runtime máy chủ viết bằng Rust, hướng đến vi
 
 ## Cột mốc hiện tại
 
-**`W6.2.2` · 01/01/2027**
+**`W6.2.3` · 02/01/2027**
 
 Thêm những thứ để khám phá và chơi cùng nhau:
 
+- **Bốn rương ở màn mở đầu** cho đúng quà như game gốc.
+- **Rương ngoài thế giới** lấy quà theo bảng của game, trang bị ra ngẫu nhiên.
 - **Cây Tinh Vân và sự kiện Tân Binh** trả đúng món quà màn hình hiện. Phần từng nhận thiếu ở cây Tinh Vân được bù khi đăng nhập.
 - **Banner giới hạn** đếm bảo hiểm đúng lời game: nhiều nhất 70 lượt là có món giới hạn.
 - **Bản đồ kho báu** dẫn tới điểm đào thật và có phần thưởng.

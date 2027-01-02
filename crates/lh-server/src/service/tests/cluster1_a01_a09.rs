@@ -1711,9 +1711,9 @@ async fn cluster1_a08_secret_box_before_and_after_boss_and_granted_pool_dedup() 
         .await;
     let _ = drain(&mut client).await;
 
-    // 3. Dungeon 55001: Finish grants 55001 (333 gold).
+    // 3. Dungeon 55001 has no price: the win pays nothing, `reward_i_d` waits for its tasks.
     //    - Side chest (index 0, rt=1) uses dungeon_side_chest_loot_v1 (NOT world_chest_loot).
-    //    - Boss chest (index 2, rt=2, explicit pool 55001 matching granted_pool) is BLOCKED from double-granting 55001!
+    //    - Boss chest (index 2, rt=2) has a table of its own (55001) and pays it.
     //    - Secret chest (index 1, rt=4) sets is_open_secret_box = true AFTER boss clear!
     let _: pb::DungeonEnterRsp = client
         .rpc(
@@ -1734,7 +1734,7 @@ async fn cluster1_a08_secret_box_before_and_after_boss_and_granted_pool_dedup() 
         )
         .await;
     assert_eq!(fin_55001.status, OK);
-    assert_eq!(detail_item_counts(&fin_55001.rewards).get(&101), Some(&333));
+    assert!(fin_55001.rewards.is_empty());
     assert!(!fin_55001.dungeon_data.as_ref().unwrap().is_open_secret_box);
     let _ = drain(&mut client).await;
 
@@ -1752,7 +1752,7 @@ async fn cluster1_a08_secret_box_before_and_after_boss_and_granted_pool_dedup() 
     assert_eq!(side_open.status, OK);
     assert!(!side_open.items.is_empty());
 
-    let boss_dup_open: pb::TreasureBoxOpenRsp = client
+    let boss_open: pb::TreasureBoxOpenRsp = client
         .rpc(
             cmd::TREASURE_BOX_OPEN_REQ,
             cmd::TREASURE_BOX_OPEN_RSP,
@@ -1763,10 +1763,9 @@ async fn cluster1_a08_secret_box_before_and_after_boss_and_granted_pool_dedup() 
             },
         )
         .await;
-    assert_ne!(
-        boss_dup_open.status, OK,
-        "granted_pool 55001 must not be re-granted on boss chest"
-    );
+    assert_eq!(boss_open.status, OK);
+    assert_eq!(detail_item_counts(&boss_open.items).get(&101), Some(&333));
+    let _ = drain(&mut client).await;
 
     let secret_after: pb::TreasureBoxOpenRsp = client
         .rpc(
@@ -1933,6 +1932,7 @@ async fn cluster1_a01_to_a09_pinned_cn_catalog_audit_and_dungeon_21107_full_run(
         )
         .await;
     assert_eq!(neg_fin.status, OK);
+    assert!(neg_fin.rewards.is_empty(), "the win itself pays nothing");
     assert!(!neg_fin.dungeon_data.unwrap().all_task_finished);
     let _ = drain(&mut client).await;
     let neg_task_rw: pb::DungeonTaskFinishRewardRsp = client
@@ -2061,6 +2061,7 @@ async fn cluster1_a01_to_a09_pinned_cn_catalog_audit_and_dungeon_21107_full_run(
         )
         .await;
     assert_eq!(pos_fin.status, OK);
+    assert!(pos_fin.rewards.is_empty(), "the win itself pays nothing");
     let dd = pos_fin.dungeon_data.unwrap();
     assert!(dd.is_open_secret_box);
     assert!(
@@ -2077,6 +2078,10 @@ async fn cluster1_a01_to_a09_pinned_cn_catalog_audit_and_dungeon_21107_full_run(
         )
         .await;
     assert_eq!(pos_task_rw.status, OK);
+    assert!(
+        detail_item_counts(&pos_task_rw.rewards).contains_key(&1),
+        "captain experience"
+    );
 
     drop(client);
     shutdown.cancel();

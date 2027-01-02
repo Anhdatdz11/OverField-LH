@@ -212,8 +212,22 @@ fn synthetic_catalog(root: &Path) -> VerifiedCatalog {
     add(
         "data/Reward.json",
         json!({
+            "world_level_pool": {
+                "datas": [
+                    {"i_d": 1012010, "world_level_pool_group": [{"pool_i_d": 1012010}]},
+                    {"i_d": 1502010, "world_level_pool_group": [{"pool_i_d": 1502011}]},
+                    {"i_d": 1502020, "world_level_pool_group": [{"pool_i_d": 1502021}]},
+                    {"i_d": 1503010, "world_level_pool_group": [{"pool_i_d": 1503011}]},
+                    {"i_d": 1503020, "world_level_pool_group": [{"pool_i_d": 1503021}]}
+                ]
+            },
             "reward_pool": {
                 "datas": [
+                    {"i_d": 1012010, "reward_pool_group": [{"reward_pool_group_i_d": 1000001}]},
+                    {"i_d": 1502011, "reward_pool_group": [{"reward_pool_group_i_d": 1015003}]},
+                    {"i_d": 1502021, "reward_pool_group": [{"reward_pool_group_i_d": 1015004}]},
+                    {"i_d": 1503011, "reward_pool_group": [{"reward_pool_group_i_d": 1015001}]},
+                    {"i_d": 1503021, "reward_pool_group": [{"reward_pool_group_i_d": 1015002}]},
                     {"i_d": 600, "reward_pool_group": [{"reward_pool_group_i_d": 600}]},
                     {"i_d": 2001, "reward_pool_group": [{"reward_pool_group_i_d": 2001}]},
                     {"i_d": 2002, "reward_pool_group": [{"reward_pool_group_i_d": 2002}]}
@@ -221,6 +235,11 @@ fn synthetic_catalog(root: &Path) -> VerifiedCatalog {
             },
             "reward_item_pool": {
                 "datas": [
+                    {"i_d": 1000001, "reward_item_pool_group": [{"item_i_d": 101, "item_min_count": 10, "item_max_count": 10}]},
+                    {"i_d": 1015003, "reward_item_pool_group": [{"item_i_d": 101, "item_min_count": 10, "item_max_count": 10}]},
+                    {"i_d": 1015004, "reward_item_pool_group": [{"item_i_d": 102, "item_min_count": 10, "item_max_count": 10}]},
+                    {"i_d": 1015001, "reward_item_pool_group": [{"item_i_d": 101, "item_min_count": 100, "item_max_count": 100}]},
+                    {"i_d": 1015002, "reward_item_pool_group": [{"item_i_d": 101, "item_min_count": 1000, "item_max_count": 1000}]},
                     {"i_d": 600, "reward_item_pool_group": [{"item_i_d": 100000009, "item_min_count": 1, "item_max_count": 1}]},
                     {"i_d": 2001, "reward_item_pool_group": [{"item_i_d": 192, "item_min_count": 10, "item_max_count": 10}]},
                     {"i_d": 2002, "reward_item_pool_group": [{"item_i_d": 192, "item_min_count": 10, "item_max_count": 10}]}

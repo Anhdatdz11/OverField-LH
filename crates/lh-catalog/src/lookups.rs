@@ -6233,182 +6233,150 @@ impl Catalog {
         0
     }
 
+    /// The `Reward.world_level_pool` table of the chests of a world.
+    ///
+    /// Source: `Reward` (game data) holds one table a world, with a row for each world level. Nothing in
+    /// the data says which table belongs to which chest; the ids carry it: `10` + world + `2010`, as the
+    /// opening test (`1502010`) has its own. The data has no table for world 6 and the other events, so
+    /// they use `1522010`, which lists the most kinds of armor. The project owner decided on 02/01/2027
+    /// that the chests follow these tables.
+    fn world_chest_pool(&self, scene_id: u32, world_level_wire: u32) -> Option<&Value> {
+        let table = match scene_id {
+            1..=5 => 1_002_010 + scene_id * 10_000,
+            1001 => 1_512_010,
+            _ => 1_522_010,
+        };
+        let levels = self.row("Reward", "world_level_pool", table)?["world_level_pool_group"]
+            .as_array()?
+            .iter();
+        let pool = levels
+            .filter(|row| u32_field(row, "world_level").unwrap_or(0) <= world_level_wire)
+            .max_by_key(|row| u32_field(row, "world_level").unwrap_or(0))?;
+        self.row("Reward", "reward_pool", u32_field(pool, "pool_i_d")?)
+    }
+
+    /// What a common chest of the world holds.
+    ///
+    /// Source: the chest's table, see [`Self::world_chest_pool`]: one pool of gold, one of energy drinks,
+    /// two of armor, one of weapons and three of materials. A weapon with `need_items` drops only for a
+    /// player who has had one of them (`unlocked_ids`).
+    ///
+    /// The data has no odds. By the project owner's decision (02/01/2027) a chest holds one armor, two
+    /// armors, one weapon, one of each, or all three, at random. Local rules: the five are equally likely,
+    /// the world level picks the quality ([`Self::world_chest_quality_weights`]) and the size of the
+    /// energy drink, and the three pools of materials fill as often as before.
+    #[expect(clippy::too_many_arguments)]
     pub fn world_chest_loot(
         &self,
         scene_id: u32,
         box_index: u32,
         box_id: u32,
-        one_time: bool,
-        world_level_wire: u32,
-        seed: u64,
-    ) -> Vec<(u32, u32)> {
-        self.world_chest_loot_for_unlocked(
-            scene_id,
-            box_index,
-            box_id,
-            one_time,
-            world_level_wire,
-            seed,
-            &std::collections::BTreeSet::new(),
-        )
-    }
-
-    #[expect(clippy::too_many_arguments)]
-    pub fn world_chest_loot_for_unlocked(
-        &self,
-        scene_id: u32,
-        box_index: u32,
-        box_id: u32,
-        one_time: bool,
-        world_level_wire: u32,
-        seed: u64,
-        unlocked_ids: &std::collections::BTreeSet<u32>,
-    ) -> Vec<(u32, u32)> {
-        self.world_chest_loot_with_modifiers(
-            scene_id,
-            box_index,
-            box_id,
-            one_time,
-            world_level_wire,
-            seed,
-            unlocked_ids,
-            ChestLootModifiers::default(),
-        )
-    }
-
-    #[expect(clippy::too_many_arguments)]
-    pub fn world_chest_loot_with_modifiers(
-        &self,
-        scene_id: u32,
-        box_index: u32,
-        box_id: u32,
-        _one_time: bool,
+        player_level: u32,
         world_level_wire: u32,
         seed: u64,
         unlocked_ids: &std::collections::BTreeSet<u32>,
         mods: ChestLootModifiers,
     ) -> Vec<(u32, u32)> {
-        let mut mix =
-            seed ^ (u64::from(scene_id) << 32) ^ (u64::from(box_index) << 16) ^ u64::from(box_id);
-        mix = mix.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        mix = (mix ^ (mix >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        mix = (mix ^ (mix >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        mix ^= mix >> 31;
+        /// Pieces of armor and weapons.
+        const GEAR: [(usize, usize); 5] = [(1, 0), (2, 0), (0, 1), (1, 1), (2, 1)];
 
-        let (unlocked_weapon_fams, unlocked_armor_fams) = self.unlocked_gear_families(unlocked_ids);
+        let mix = reward_entropy(
+            seed ^ (u64::from(scene_id) << 32) ^ (u64::from(box_index) << 16) ^ u64::from(box_id),
+            0,
+        );
+        let mut rolls = (1..).map(|salt| reward_entropy(mix, salt));
+        let mut roll = || rolls.next().unwrap_or_default();
 
+        let Some(links) = self
+            .world_chest_pool(scene_id, world_level_wire)
+            .and_then(|pool| pool["reward_pool_group"].as_array())
+        else {
+            return Vec::new();
+        };
+        let (mut gold, mut drinks) = (Vec::new(), Vec::new());
+        let (mut armor, mut weapons, mut materials) = (Vec::new(), Vec::new(), Vec::new());
+        for link in links {
+            let mut specs = Vec::new();
+            if u32_field(link, "reward_pool_group_i_d")
+                .and_then(|id| self.extend_reward_specs(id, player_level, &mut specs))
+                .is_none()
+            {
+                return Vec::new();
+            }
+            specs.retain(|spec| {
+                spec.need_items.is_empty()
+                    || spec.need_items.iter().any(|id| unlocked_ids.contains(id))
+            });
+            match specs.first().and_then(|spec| self.item_tag(spec.item_id)) {
+                Some(2) => {
+                    specs.retain(|spec| self.is_valid_drop_weapon(spec.item_id));
+                    weapons.push(specs);
+                }
+                Some(3) => {
+                    specs.retain(|spec| self.is_valid_drop_armor(spec.item_id));
+                    armor.push(specs);
+                }
+                Some(19) => drinks.push(specs),
+                Some(_) if specs[0].item_id == 101 => gold.push(specs),
+                Some(_) => materials.push(specs),
+                None => {}
+            }
+        }
+
+        let drink = match world_level_wire {
+            0..=2 => 190,
+            3..=4 => 191,
+            _ => 192,
+        };
+        for pool in &mut drinks {
+            if pool.iter().any(|spec| spec.item_id == drink) {
+                pool.retain(|spec| spec.item_id == drink);
+            }
+        }
+        let (armors, arms) = GEAR[(roll() % GEAR.len() as u64) as usize];
+        armor.truncate(armors);
+        weapons.truncate(arms);
         let weights = Self::world_chest_quality_weights(world_level_wire, mods);
-        let rolled_q = Self::pick_weighted_quality(weights, mix.rotate_right(11));
-        let max_q = weights.iter().rposition(|&w| w > 0).unwrap_or(0) as u32;
-
-        let filter_weapons = |target_q: Option<u32>| -> Vec<u32> {
-            self.rows("Weapon", "weapon")
-                .iter()
-                .filter_map(|r| u32_field(r, "i_d"))
-                .filter(|&id| {
-                    self.is_valid_drop_weapon(id)
-                        && unlocked_weapon_fams.contains(&Self::weapon_family_key(id))
-                        && match target_q {
-                            Some(q) => self.item_quality(id).unwrap_or(0) == q,
-                            None => self.item_quality(id).unwrap_or(0) <= max_q,
-                        }
-                })
-                .collect()
-        };
-        let mut weapons = filter_weapons(Some(rolled_q));
-        if weapons.is_empty() && !unlocked_weapon_fams.is_empty() {
-            weapons = filter_weapons(None);
-            if weapons.is_empty() {
-                weapons = self
-                    .rows("Weapon", "weapon")
-                    .iter()
-                    .filter_map(|r| u32_field(r, "i_d"))
-                    .filter(|&id| {
-                        self.is_valid_drop_weapon(id)
-                            && unlocked_weapon_fams.contains(&Self::weapon_family_key(id))
-                    })
-                    .collect();
+        for pool in armor.iter_mut().chain(&mut weapons) {
+            let quality = Self::pick_weighted_quality(weights, roll());
+            let of = |spec: &RewardItemSpec| self.item_quality(spec.item_id).unwrap_or(0);
+            if pool.iter().any(|spec| of(spec) == quality) {
+                pool.retain(|spec| of(spec) == quality);
             }
         }
-        let filter_armors = |target_q: Option<u32>| -> Vec<u32> {
-            self.rows("Armor", "armor")
-                .iter()
-                .filter_map(|r| u32_field(r, "i_d"))
-                .filter(|&id| {
-                    self.is_valid_drop_armor(id)
-                        && unlocked_armor_fams.contains(&Self::armor_family_key(id))
-                        && match target_q {
-                            Some(q) => self.item_quality(id).unwrap_or(0) == q,
-                            None => self.item_quality(id).unwrap_or(0) <= max_q,
-                        }
-                })
-                .collect()
-        };
-        let mut armors = filter_armors(Some(rolled_q));
-        if armors.is_empty() && !unlocked_armor_fams.is_empty() {
-            armors = filter_armors(None);
-            if armors.is_empty() {
-                armors = self
-                    .rows("Armor", "armor")
-                    .iter()
-                    .filter_map(|r| u32_field(r, "i_d"))
-                    .filter(|&id| {
-                        self.is_valid_drop_armor(id)
-                            && unlocked_armor_fams.contains(&Self::armor_family_key(id))
-                    })
-                    .collect();
-            }
-        }
+        // None 45%, one 35%, two 15%, three 5%.
+        materials.truncate(match roll() % 100 {
+            0..45 => 0,
+            45..80 => 1,
+            80..95 => 2,
+            _ => 3,
+        });
 
-        let materials: Vec<u32> = [
-            2020_u32, 2050, 2051, 2052, 2070, 2071, 2072, 2073, 2074, 2080,
-        ]
-        .into_iter()
-        .filter(|&id| self.item_row(id).is_some() && self.item_in_battle_bag(id))
-        .collect();
-        let mut loot = Vec::new();
-        let pick = |list: &[u32], roll: u64| -> Option<u32> {
-            if list.is_empty() {
-                return None;
-            }
-            let idx = usize::try_from(roll % (list.len() as u64)).unwrap_or(0);
-            Some(list[idx])
-        };
-        // The piece needs a roll of its own: `mix` is always even here for weapons and odd for
-        // armor, which would leave out every other kind of a list with an even length.
-        let gear_roll = reward_entropy(mix, 5);
-        let gear_choice = if mix & 1 == 0 {
-            pick(&weapons, gear_roll).or_else(|| pick(&armors, gear_roll))
-        } else {
-            pick(&armors, gear_roll).or_else(|| pick(&weapons, gear_roll))
-        };
         let share = self.chest_yield(mods.daily_opens_so_far);
-        let keep = |salt: usize| (reward_entropy(mix, salt) % 10_000) as f64 / 10_000.0 < share;
-        if let Some(gear_id) = gear_choice
-            && keep(1)
+        let mut loot: Vec<(u32, u32)> = Vec::new();
+        for pool in armor
+            .iter()
+            .chain(&weapons)
+            .chain(&materials)
+            .chain(&drinks)
         {
-            loot.push((gear_id, 1));
+            let (pick, amount, kept) = (roll(), roll(), roll());
+            if pool.is_empty() || (kept % 10_000) as f64 / 10_000.0 >= share {
+                continue;
+            }
+            let spec = &pool[(pick % pool.len() as u64) as usize];
+            let count = spec.amount(amount);
+            // Two equal pieces of armor stay apart: each one rolls its own stats.
+            let gear = matches!(self.item_tag(spec.item_id), Some(2 | 3));
+            match loot.iter_mut().find(|(id, _)| !gear && *id == spec.item_id) {
+                Some((_, sum)) => *sum += count,
+                None => loot.push((spec.item_id, count)),
+            }
         }
-        // Entertainment item slot: 0 (45%), 1 (35%), 2 (15%), 3 (5%)
-        let toy_pct = ((mix >> 16) % 100) as u32;
-        let toy_count = if toy_pct < 45 {
-            0
-        } else if toy_pct < 80 {
-            1
-        } else if toy_pct < 95 {
-            2
-        } else {
-            3
-        };
-        let toy_count = (0..toy_count).filter(|&n| keep(2 + n)).count() as u32;
-        if toy_count > 0
-            && let Some(mat_id) = pick(&materials, mix.wrapping_add(7))
-        {
-            loot.push((mat_id, toy_count));
-        }
-        if self.item_row(101).is_some() {
-            let gold = 100 + u32::try_from((mix >> 24) % 601).unwrap_or(0);
-            loot.push((101, (f64::from(gold) * share).round() as u32));
+        for pool in gold.iter().filter(|pool| !pool.is_empty()) {
+            let spec = &pool[(roll() % pool.len() as u64) as usize];
+            let count = f64::from(spec.amount(roll())) * share;
+            loot.push((spec.item_id, (count.round() as u32).max(1)));
         }
         loot
     }
@@ -7511,10 +7479,19 @@ mod w2a2_tests {
         let starter = BTreeSet::from([1_101_101_u32, 2_115_001, 2_125_001]);
         let kinds_dropped = |unlocked: &BTreeSet<u32>| {
             let mut from = [BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
-            for seed in 0..60_u64 {
-                let chest = cat.world_chest_loot_for_unlocked(1, 0, 10101, true, 5, seed, unlocked);
-                let monster = cat.roll_overworld_monster_drop_gear(5, seed, unlocked);
-                let (side, _) = cat.dungeon_side_chest_loot_v1(55001, 55101, 1, 5, seed, unlocked);
+            // A chest draws from every ordinary kind, so one kind takes more chests to turn up.
+            for seed in 0..600_u64 {
+                let chest =
+                    cat.world_chest_loot(1, 0, 10101, 50, 5, seed, unlocked, Default::default());
+                let (monster, side) = if seed < 60 {
+                    (
+                        cat.roll_overworld_monster_drop_gear(5, seed, unlocked),
+                        cat.dungeon_side_chest_loot_v1(55001, 55101, 1, 5, seed, unlocked)
+                            .0,
+                    )
+                } else {
+                    Default::default()
+                };
                 let ids = [
                     chest.iter().map(|&(id, _)| id).collect::<Vec<u32>>(),
                     monster.iter().map(|drop| drop.item_id).collect(),
@@ -7537,17 +7514,25 @@ mod w2a2_tests {
             Catalog::armor_family_key(2_115_001),
             Catalog::armor_family_key(2_125_001),
         ]);
-        for kinds in kinds_dropped(&starter) {
-            assert_eq!(kinds, ordinary);
+        let [chest, monster, side] = kinds_dropped(&starter);
+        assert_eq!(monster, ordinary);
+        assert_eq!(side, ordinary);
+        let banner = [1_103_406_u32, 1_401_406, 1_401_407, 1_403_409];
+        for id in banner {
+            assert!(!chest.contains(&Catalog::weapon_family_key(id)), "{id}");
         }
         // Octopus spear, electronic pet, pumpkin lantern and plush snake staff.
-        for owned in [1_103_406_u32, 1_401_406, 1_401_407, 1_403_409] {
+        for owned in banner {
             let mut unlocked = starter.clone();
             unlocked.insert(owned);
             let mut want = ordinary.clone();
             want.insert(Catalog::weapon_family_key(owned));
-            for kinds in kinds_dropped(&unlocked) {
-                assert_eq!(kinds, want, "{owned}");
+            let [chest, monster, side] = kinds_dropped(&unlocked);
+            assert_eq!(monster, want, "{owned}");
+            assert_eq!(side, want, "{owned}");
+            for id in banner {
+                let kind = Catalog::weapon_family_key(id);
+                assert_eq!(chest.contains(&kind), id == owned, "{id} with {owned}");
             }
         }
     }
@@ -7913,7 +7898,7 @@ fn hotfix_w3_catalog_master_abyss_and_chest_evidence() {
         assert!(hidden.iter().all(|id| !excluded.contains(id)));
     }
     let mut unlocked = std::collections::BTreeSet::from([1_101_401_u32, 2_115_001, 1_103_406]);
-    let example = catalog.world_chest_loot_for_unlocked(1, 0, 10101, true, 5, 21, &unlocked);
+    let example = catalog.world_chest_loot(1, 0, 10101, 50, 5, 21, &unlocked, Default::default());
     assert!(!example.is_empty());
     assert!(example.iter().all(|&(id, _)| {
         id != 102 && catalog.item_tag(id) != Some(21) && catalog.item_tag(id) != Some(5)

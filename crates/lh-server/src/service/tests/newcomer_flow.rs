@@ -210,8 +210,20 @@ fn synthetic_catalog(root: &Path) -> VerifiedCatalog {
     add(
         "data/Reward.json",
         json!({
+            "world_level_pool": {
+                "datas": [
+                    {"i_d": 1502010, "world_level_pool_group": [{"pool_i_d": 1502011}]},
+                    {"i_d": 1502020, "world_level_pool_group": [{"pool_i_d": 1502021}]},
+                    {"i_d": 1503010, "world_level_pool_group": [{"pool_i_d": 1503011}]},
+                    {"i_d": 1503020, "world_level_pool_group": [{"pool_i_d": 1503021}]}
+                ]
+            },
             "reward_pool": {
                 "datas": [
+                    {"i_d": 1502011, "reward_pool_group": [{"reward_pool_group_i_d": 1015003}]},
+                    {"i_d": 1502021, "reward_pool_group": [{"reward_pool_group_i_d": 1015004}]},
+                    {"i_d": 1503011, "reward_pool_group": [{"reward_pool_group_i_d": 1015001}]},
+                    {"i_d": 1503021, "reward_pool_group": [{"reward_pool_group_i_d": 1015002}]},
                     {"i_d": 600, "reward_pool_group": [{"reward_pool_group_i_d": 600}]},
                     {"i_d": 2010101, "reward_pool_group": [{"reward_pool_group_i_d": 2010101}]},
                     {"i_d": 2010102, "reward_pool_group": [{"reward_pool_group_i_d": 2010102}]}
@@ -219,6 +231,10 @@ fn synthetic_catalog(root: &Path) -> VerifiedCatalog {
             },
             "reward_item_pool": {
                 "datas": [
+                    {"i_d": 1015003, "reward_item_pool_group": [{"item_i_d": 101, "item_min_count": 10, "item_max_count": 10}]},
+                    {"i_d": 1015004, "reward_item_pool_group": [{"item_i_d": 102, "item_min_count": 10, "item_max_count": 10}]},
+                    {"i_d": 1015001, "reward_item_pool_group": [{"item_i_d": 101, "item_min_count": 100, "item_max_count": 100}]},
+                    {"i_d": 1015002, "reward_item_pool_group": [{"item_i_d": 101, "item_min_count": 1000, "item_max_count": 1000}]},
                     {"i_d": 600, "reward_item_pool_group": initial_600_items},
                     {"i_d": 2010101, "reward_item_pool_group": [{"item_i_d": 1, "item_min_count": 300}]},
                     {"i_d": 2010102, "reward_item_pool_group": [{"item_i_d": 1, "item_min_count": 300}]}
@@ -548,6 +564,18 @@ fn base_item_count(items: &[pb::ItemDetail], item_id: u32) -> i64 {
         .sum()
 }
 
+/// The one thing a chest shows, as (item, amount).
+fn only_item(items: &[pb::ItemDetail]) -> (u32, i64) {
+    let [item] = items else {
+        panic!("one thing expected, got {items:?}")
+    };
+    let main = item.main_item.as_ref().expect("an item");
+    let Some(pb::item_info::Item::BaseItem(base)) = &main.item else {
+        panic!("a counted item expected, got {main:?}")
+    };
+    (base.item_id, base.num)
+}
+
 fn stackable_count(inv: &lh_application::state::Inventory, item_id: u32) -> i64 {
     inv.stackables
         .iter()
@@ -620,8 +648,8 @@ async fn guide_space_to_first_world_on_a_small_catalog() {
         ]
     );
 
-    // 2. Both guide space chests hold one thing, and what is picked up is what was shown.
-    for index in [0_u32, 1] {
+    // 2. The guide space chests hold 10 gold and 10 star stones, and give what they show.
+    for (index, want) in [(0_u32, (101, 10)), (1, (102, 10))] {
         let open: pb::TreasureBoxOpenRsp = client
             .rpc(
                 cmd::TREASURE_BOX_OPEN_REQ,
@@ -634,7 +662,7 @@ async fn guide_space_to_first_world_on_a_small_catalog() {
             )
             .await;
         assert_eq!(open.status, OK);
-        assert_eq!(open.items.len(), 1);
+        assert_eq!(only_item(&open.items), want);
         let (pick, _): (pb::TreasureBoxPickupRsp, Vec<Frame>) = send_collecting(
             &mut client,
             cmd::TREASURE_BOX_PICKUP_REQ,
@@ -737,7 +765,7 @@ async fn guide_space_to_first_world_on_a_small_catalog() {
     assert_eq!(dyn2.box_id, 3002);
     assert_ne!(dyn2.index, dyn1.index);
 
-    for idx in [dyn1.index, dyn2.index] {
+    for (idx, want) in [(dyn1.index, (101, 100)), (dyn2.index, (101, 1_000))] {
         let open: pb::TreasureBoxOpenRsp = client
             .rpc(
                 cmd::TREASURE_BOX_OPEN_REQ,
@@ -750,7 +778,7 @@ async fn guide_space_to_first_world_on_a_small_catalog() {
             )
             .await;
         assert_eq!(open.status, OK);
-        assert!(!open.items.is_empty());
+        assert_eq!(only_item(&open.items), want);
         let (pick, notices): (pb::TreasureBoxPickupRsp, Vec<Frame>) = send_collecting(
             &mut client,
             cmd::TREASURE_BOX_PICKUP_REQ,
@@ -767,6 +795,11 @@ async fn guide_space_to_first_world_on_a_small_catalog() {
         assert_eq!(pick.items.len(), open.items.len());
         assert!(notices.iter().any(|f| f.msg_id() == cmd::PACK_NOTICE));
     }
+    let owned = store.inventory(player_id).await.unwrap();
+    assert_eq!(
+        [101, 102].map(|id| stackable_count(&owned, id)),
+        [1_110, 10]
+    );
     // 4. Leaving the guide space unlocks all of `InitialReward`, now and after a relog.
     let (tut9, tut9_notices): (pb::TutorialRsp, Vec<Frame>) = send_collecting(
         &mut client,
@@ -1444,7 +1477,8 @@ async fn guide_space_to_story_two_on_the_game_catalog() {
     }
     assert_eq!(scene.treasure_boxes.len(), 2);
 
-    for idx in [0_u32, 1] {
+    let before = store.inventory(player_id).await.unwrap();
+    for (idx, want) in [(0_u32, (101, 10)), (1, (102, 10))] {
         let (open, _): (pb::TreasureBoxOpenRsp, Vec<Frame>) = send_collecting(
             &mut client,
             cmd::TREASURE_BOX_OPEN_REQ,
@@ -1470,49 +1504,56 @@ async fn guide_space_to_story_two_on_the_game_catalog() {
         )
         .await;
         assert_eq!(pick.status, OK);
-        assert_eq!(open.items.len(), 1);
+        assert_eq!(only_item(&open.items), want);
         assert_eq!(pick.items.len(), 1);
     }
 
-    let (gp1, _): (pb::GamePlayRewardRsp, Vec<Frame>) = send_collecting(
-        &mut client,
-        cmd::GAME_PLAY_REWARD_REQ,
-        cmd::GAME_PLAY_REWARD_RSP,
-        pb::GamePlayRewardReq {
-            reward_id: 1001,
-            num: 1,
-        },
-    )
-    .await;
-    assert_eq!(gp1.status, OK);
-    assert_eq!(gp1.dynamic_treasure_box_info.as_ref().unwrap().box_id, 3001);
-    let idx1 = gp1.dynamic_treasure_box_info.unwrap().index;
-    let (open_gp1, _): (pb::TreasureBoxOpenRsp, Vec<Frame>) = send_collecting(
-        &mut client,
-        cmd::TREASURE_BOX_OPEN_REQ,
-        cmd::TREASURE_BOX_OPEN_RSP,
-        pb::TreasureBoxOpenReq {
-            treasure_box_index: idx1,
-            loc_type: pb::TreasureBoxLocType::Scene as i32,
-            box_type: pb::TreasureBoxType::Dynamic as i32,
-        },
-    )
-    .await;
-    let (pick_gp1, _): (pb::TreasureBoxPickupRsp, Vec<Frame>) = send_collecting(
-        &mut client,
-        cmd::TREASURE_BOX_PICKUP_REQ,
-        cmd::TREASURE_BOX_PICKUP_RSP,
-        pb::TreasureBoxPickupReq {
-            box_index: idx1,
-            pick_index: -1,
-            loc_type: pb::TreasureBoxLocType::Scene as i32,
-            box_type: pb::TreasureBoxType::Dynamic as i32,
-        },
-    )
-    .await;
-    assert_eq!(pick_gp1.status, OK);
-    assert!(!open_gp1.items.is_empty());
-    assert_eq!(pick_gp1.items.len(), open_gp1.items.len());
+    for (reward_id, box_id, want) in [(1001, 3001, (101, 100)), (1002, 3002, (101, 1_000))] {
+        let (gp, _): (pb::GamePlayRewardRsp, Vec<Frame>) = send_collecting(
+            &mut client,
+            cmd::GAME_PLAY_REWARD_REQ,
+            cmd::GAME_PLAY_REWARD_RSP,
+            pb::GamePlayRewardReq { reward_id, num: 1 },
+        )
+        .await;
+        assert_eq!(gp.status, OK);
+        assert_eq!(
+            gp.dynamic_treasure_box_info.as_ref().unwrap().box_id,
+            box_id
+        );
+        let idx = gp.dynamic_treasure_box_info.unwrap().index;
+        let (open, _): (pb::TreasureBoxOpenRsp, Vec<Frame>) = send_collecting(
+            &mut client,
+            cmd::TREASURE_BOX_OPEN_REQ,
+            cmd::TREASURE_BOX_OPEN_RSP,
+            pb::TreasureBoxOpenReq {
+                treasure_box_index: idx,
+                loc_type: pb::TreasureBoxLocType::Scene as i32,
+                box_type: pb::TreasureBoxType::Dynamic as i32,
+            },
+        )
+        .await;
+        let (pick, _): (pb::TreasureBoxPickupRsp, Vec<Frame>) = send_collecting(
+            &mut client,
+            cmd::TREASURE_BOX_PICKUP_REQ,
+            cmd::TREASURE_BOX_PICKUP_RSP,
+            pb::TreasureBoxPickupReq {
+                box_index: idx,
+                pick_index: -1,
+                loc_type: pb::TreasureBoxLocType::Scene as i32,
+                box_type: pb::TreasureBoxType::Dynamic as i32,
+            },
+        )
+        .await;
+        assert_eq!(pick.status, OK);
+        assert_eq!(only_item(&open.items), want);
+        assert_eq!(pick.items.len(), open.items.len());
+    }
+    let after = store.inventory(player_id).await.unwrap();
+    assert_eq!(
+        [101, 102].map(|id| stackable_count(&after, id) - stackable_count(&before, id)),
+        [1_110, 10]
+    );
 
     // Leaving the guide space unlocks every function `InitialReward` lists.
     let (tut9, tut9_notices): (pb::TutorialRsp, Vec<Frame>) = send_collecting(

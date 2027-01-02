@@ -4,6 +4,17 @@ All notable changes to OverField-LH-Core are documented in this file.
 
 Versions follow `W<generation>.<update>.<patch>`: the first number changes when the core is renewed, `W6.x.0` is a large update or fix, `W6.x.y` is a hotfix or small patch for it. The leading `W` is required, because the Launcher compares it when it decides which version is newer.
 
+## [W6.2.3] - 2027-01-02
+
+### Fixed
+- **The four chests of the opening test** hold what they held in the original game: 10 gold, 100 gold after the first battle, 10 Starstones, and 1,000 gold after the second battle. They used to hold random weapons, clothes or materials.
+- **The reward of a story dungeon** comes once, from the button for finishing all of its tasks, as in the original game. Every win used to pay it again. You can still play a finished dungeon as often as you like.
+- **Two servers on one PC** can no longer open the same port without an error, which could connect the game to the wrong one. The error now names the port.
+- **An emptied save** (0 bytes) is left as it is by the tools packaged with the server, so what remains next to it is not lost.
+
+### Changed
+- **Common chests of the world** follow the game's own reward tables. A chest holds one armor, two armors, one weapon, one of each, or two armors and a weapon, at random. Gold is 10 to 90 instead of 100 to 700, energy drinks are new, and materials such as cloth and wood replace the toys. Armor no longer has to be a kind you have had before, and neither do thirteen kinds of weapon. The game does not give the odds: how often each combination, quality and material comes is the project's own rule.
+
 ## [W6.2.2] - 2027-01-01
 
 ### Fixed
